@@ -17,7 +17,6 @@
 import importlib.metadata
 import json
 import logging
-import re
 import xml.dom.minidom as minidom
 import xml.etree.ElementTree as et
 from datetime import datetime as dt
@@ -524,7 +523,7 @@ class GenomeUpload:
         accession_comparison["mismatching"] = accession_comparison.apply(
             lambda row: (row["run_accession_count"] + row["assembly_accession_count"]) != row["input_accessions"],
             axis=1
-        ).isna()
+        )
 
         mismatching_accessions = accession_comparison[accession_comparison["mismatching"]]["genome_name"]
         if not mismatching_accessions.empty:
@@ -556,7 +555,7 @@ class GenomeUpload:
         if not coassembly_discrepancy.empty:
             raise ValueError(
                 "The following genomes show discrepancy between number of runs involved and co-assembly status: "
-                ",".join(coassembly_discrepancy.values)
+                + ",".join(coassembly_discrepancy.values)
             )
 
         # are provided metagenomes part of the accepted metagenome list?
@@ -586,7 +585,7 @@ class GenomeUpload:
                 metadata["unique_genome_name"] = unique_names
                 genome_info = metadata.set_index("unique_genome_name").transpose().to_dict()
             else:
-                genome_info = metadata.set_index("genome_name").transpose().to_dict()
+                genome_info = metadata.set_index(GENOME_NAME_FIELD, drop=False).transpose().to_dict()
         else:
             raise ValueError("Duplicate names found in genome names")
 
@@ -647,8 +646,7 @@ class GenomeUpload:
         for gen in list(genome_info):
             genome_info[gen]["accessions"] = genome_info[gen]["accessions"].split(",")
             accession_type = "run"
-            assembly_reg_exp = re.compile(r"([E|S|D]RZ\d{6,})")
-            if assembly_reg_exp.findall(genome_info[gen]["accessions"][0]):
+            if ASSEMBLY_ACCESSION_RE.findall(genome_info[gen]["accessions"][0]):
                 accession_type = "assembly"
             genome_info[gen]["accessionType"] = accession_type
 

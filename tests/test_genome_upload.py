@@ -354,3 +354,104 @@ class Tests:
         assert len(lines) == number_of_bins + 1
         # should have sample id (ERS) and suffix from --test-suffix command
         assert "ERS" in "".join(lines) and "end-to-end" in "".join(lines)
+
+
+GENOME_INFO_HEADER = [
+    "genome_name",
+    "genome_path",
+    "accessions",
+    "assembly_software",
+    "binning_software",
+    "binning_parameters",
+    "stats_generation_software",
+    "completeness",
+    "contamination",
+    "genome_coverage",
+    "metagenome",
+    "co-assembly",
+    "broad_environment",
+    "local_environment",
+    "environmental_medium",
+    "rRNA_presence",
+    "NCBI_lineage",
+]
+
+
+def make_offline_uploader(tmp_path, accessions="ERR6769700", co_assembly="False", live=False):
+    """Builds a GenomeUpload for one bin; only validate_metadata_tsv() is used, so nothing is sent to ENA."""
+    genome_path = Path("tests/fixtures/ERR6769700_bin.1.fa.gz").resolve()
+    row = [
+        "ERR6769700_bin.1",
+        str(genome_path),
+        accessions,
+        "megahit_v1.2.9",
+        "MGnify-genomes-generation-pipeline_v1.0.0",
+        "default",
+        "CheckM2_v1.0.1",
+        "90.81314",
+        "0.59",
+        "14.2",
+        "chicken gut metagenome",
+        co_assembly,
+        "chicken",
+        "gut",
+        "mucosa",
+        "True",
+        "d__Bacteria;p__Firmicutes;c__Bacilli;o__Lactobacillales;f__Lactobacillaceae;g__Lactobacillus;s__Lactobacillus crispatus",
+    ]
+    genome_info = tmp_path / "genome_info.tsv"
+    genome_info.write_text("\t".join(GENOME_INFO_HEADER) + "\n" + "\t".join(row) + "\n")
+    args = {
+        "upload_study": "ERP159782",
+        "genome_info": str(genome_info),
+        "chromosome_info": None,
+        "mags": False,
+        "bins": True,
+        "out": str(tmp_path / "out"),
+        "force": False,
+        "live": live,
+        "test_suffix": None if live else "offline",
+        "tpa": False,
+        "centre_name": "EMG",
+        "private": False,
+        "verbose": False,
+    }
+    return GenomeUpload(args)
+
+
+@pytest.mark.parametrize("live", [True, False])
+def test_validate_metadata_tsv_keeps_genome_name(tmp_path, live):
+    genome_info = make_offline_uploader(tmp_path, live=live).validate_metadata_tsv()
+    for gen in genome_info:
+        assert genome_info[gen][GENOME_NAME_FIELD] == "ERR6769700_bin.1"
+
+
+@pytest.mark.parametrize("accessions", ["ERR12", "XYZ6769700", "ERR6769700,ERR6769701,ERR12"])
+def test_validate_metadata_tsv_rejects_bad_accessions(tmp_path, accessions):
+    uploader = make_offline_uploader(tmp_path, accessions=accessions, co_assembly="True" if "," in accessions else "False")
+    with pytest.raises(ValueError, match="ERR6769700_bin.1"):
+        uploader.validate_metadata_tsv()
+
+
+def test_validate_metadata_tsv_coassembly_discrepancy_message(tmp_path):
+    uploader = make_offline_uploader(tmp_path, accessions="ERR6769700", co_assembly="True")
+    with pytest.raises(ValueError, match="discrepancy.*co-assembly status: ERR6769700_bin.1$"):
+        uploader.validate_metadata_tsv()
+
+
+class FakeTaxonFinder:
+    """Replaces TaxonFinder so that extract_genomes_info() does not query ENA."""
+
+    def __init__(self, lineage):
+        self.taxid = "1"
+        self.scientific_name = "fake"
+
+
+@pytest.mark.parametrize("live", [True, False])
+@pytest.mark.parametrize("accessions, accession_type", [("ERR6769700", "run"), ("ERZ6769700", "assembly")])
+def test_extract_genomes_info_offline(tmp_path, monkeypatch, live, accessions, accession_type):
+    monkeypatch.setattr("genomeuploader.genome_upload.TaxonFinder", FakeTaxonFinder)
+    genome_info = make_offline_uploader(tmp_path, accessions=accessions, live=live).extract_genomes_info()
+    for gen in genome_info:
+        assert genome_info[gen][GENOME_NAME_FIELD] == "ERR6769700_bin.1"
+        assert genome_info[gen]["accessionType"] == accession_type
