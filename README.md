@@ -202,7 +202,7 @@ Once manifest files are generated, it is necessary to use ENA's [webin-cli](http
 
 More information about ENA's webin-cli can be found [in the ENA docs](<https://ena-docs.readthedocs.io/en/latest/submit/general-guide/webin-cli.html>).
 
-We recommend using a pre-installed [**webin_cli_handler**](https://github.com/EBI-Metagenomics/mgnify-pipelines-toolkit/blob/dev/mgnify_pipelines_toolkit/ena/webin_cli_handler.py) script.
+We recommend using a pre-installed [**webin_cli_handler**](https://github.com/EBI-Metagenomics/mgnify-pipelines-toolkit/blob/main/mgnify_pipelines_toolkit/ena/webin_cli_handler.py) script.
 
 > [!NOTE]
 >
