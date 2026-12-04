@@ -388,6 +388,8 @@ class GenomeUpload:
                 "If you are submitting through a broker account, --centre_name is required."
             )
         self.force = args["force"]
+        # JSON manifests are always written; the tab-separated .manifest is optional
+        self.text_manifest = args.get("text_manifest", False)
 
         self.work_dir = Path(args["out"])
         (
@@ -1030,15 +1032,16 @@ class GenomeUpload:
 
     def generate_genome_manifest(self, genome_info: dict, alias_to_sample: dict):
         """
-        Generates a manifest file for a genome.
+        Generates manifest file(s) for a genome.
+        A webin-cli JSON manifest (<genome_name>.json) is always written; the legacy
+        tab-separated manifest (<genome_name>.manifest) is additionally written when
+        text manifests were requested (--text-manifest).
         Args:
             genome_info (dict): Dictionary of genome metadata.
             alias_to_sample (dict): Mapping of genome alias to sample accession.
         Returns:
             None
         """
-        manifest_path = self.manifest_dir / f'{genome_info["genome_name"]}.manifest'
-
         tpa_addition, multiple_runs = "", ""
         if self.tpa:
             tpa_addition = "Third Party Annotation (TPA) "
@@ -1048,7 +1051,7 @@ class GenomeUpload:
         if self.genome_type == "bins":
             assembly_type = "binned metagenome"
 
-        values = [
+        fields = [
             ("STUDY", self.upload_study),
             ("SAMPLE", alias_to_sample[genome_info["alias"]]),
             ("ASSEMBLYNAME", genome_info["alias"]),
@@ -1065,24 +1068,59 @@ class GenomeUpload:
                     f"{genome_info['accessions']}."
                 ),
             ),
-            ("FASTA", str(Path(genome_info["genome_path"]).resolve())),
         ]
         if genome_info["run_ref"]:
-            values.insert(-1, ("RUN_REF", genome_info["run_ref"]))
+            fields.append(("RUN_REF", genome_info["run_ref"]))
+        if self.tpa:
+            fields.append(("TPA", "true"))
+
+        files = [("FASTA", str(Path(genome_info["genome_path"]).resolve()))]
         if genome_info.get(CHROMOSOME_LEVEL_FIELD):
             chromosome_list_path = chromosome_file.write_chromosome_list(
                 self.manifest_dir,
                 genome_info["alias"],
                 genome_info["chromosome_records"],
             )
-            values.append(("CHROMOSOME_LIST", str(chromosome_list_path.resolve())))
+            files.append(("CHROMOSOME_LIST", str(chromosome_list_path.resolve())))
+
+        self.write_json_manifest(genome_info, fields, files)
+        if self.text_manifest:
+            self.write_text_manifest(genome_info, fields, files)
+
+    def write_json_manifest(self, genome_info: dict, fields: list, files: list):
+        """
+        Writes a webin-cli JSON manifest (<genome_name>.json) for a genome.
+        Args:
+            genome_info (dict): Dictionary of genome metadata.
+            fields (list): (FIELD, value) pairs of manifest fields.
+            files (list): (FILE_TYPE, path) pairs of files referenced by the manifest.
+        Returns:
+            None
+        """
+        manifest_path = self.manifest_dir / f'{genome_info["genome_name"]}.json'
+        # webin-cli matches manifest field names case-insensitively
+        manifest = {k.lower(): v for k, v in fields}
+        manifest["files"] = [{"fileType": file_type, "fileName": file_name} for file_type, file_name in files]
+        logger.info(f"Writing manifest file (.json) for {genome_info['alias']}.")
+        with manifest_path.open("w") as outfile:
+            json.dump(manifest, outfile, indent=2)
+            outfile.write("\n")
+
+    def write_text_manifest(self, genome_info: dict, fields: list, files: list):
+        """
+        Writes a tab-separated webin-cli manifest (<genome_name>.manifest) for a genome.
+        Args:
+            genome_info (dict): Dictionary of genome metadata.
+            fields (list): (FIELD, value) pairs of manifest fields.
+            files (list): (FILE_TYPE, path) pairs of files referenced by the manifest.
+        Returns:
+            None
+        """
+        manifest_path = self.manifest_dir / f'{genome_info["genome_name"]}.manifest'
         logger.info(f"Writing manifest file (.manifest) for {genome_info['alias']}.")
         with manifest_path.open("w") as outfile:
-            for k, v in values:
-                manifest = f"{k}\t{v}\n"
-                outfile.write(manifest)
-            if self.tpa:
-                outfile.write("TPA\ttrue\n")
+            for k, v in fields + files:
+                outfile.write(f"{k}\t{v}\n")
 
     def genome_upload(self):
         """
@@ -1153,8 +1191,16 @@ __version__ = importlib.metadata.version("genome_uploader")
     default=False,
     help="If data is private",
 )
+@click.option(
+    "--text-manifest",
+    is_flag=True,
+    default=False,
+    help="Also write tab-separated <genome_name>.manifest files. JSON manifests (<genome_name>.json) are always written.",
+)
 @click.option("--verbose", is_flag=True, help="Enable debug logging")
-def main(upload_study, genome_info, chromosome_info, mags, bins, out, force, live, test_suffix, tpa, centre_name, private, verbose):
+def main(
+    upload_study, genome_info, chromosome_info, mags, bins, out, force, live, test_suffix, tpa, centre_name, private, text_manifest, verbose
+):
     if verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
@@ -1180,6 +1226,7 @@ def main(upload_study, genome_info, chromosome_info, mags, bins, out, force, liv
         "tpa": tpa,
         "centre_name": centre_name,
         "private": private,
+        "text_manifest": text_manifest,
         "verbose": verbose,
     }
 
