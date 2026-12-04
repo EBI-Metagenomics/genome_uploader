@@ -7,7 +7,7 @@ This repository allows to:
 
 ## How it works
 
-When you submit genomes to the [ENA](https://www.ebi.ac.uk/ena/browser/home), you need to register a sample for every genome containing all the relevant metadata describing the genome and the sample of origin. The `genome_uploader` acts as the main linker to preserve sample metadata as much as possible. For every genome to register, you need an [INSDC](https://www.insdc.org/) run or assembly accession associated to the genome in order for the script to inherit its relevant metadata. On top of those metadata, the script adds metadata specified by the user that are specific to the genome, like taxonomy, statistics, or the tools used to generate it. The metadata that ENA requires are descibed in the checklist for [MAGs](<https://www.ebi.ac.uk/ena/browser/view/ERC000050>) and for [bins](<https://www.ebi.ac.uk/ena/browser/view/ERC000047>), respectively.
+When you submit genomes to the [ENA](https://www.ebi.ac.uk/ena/browser/home), you need to register a sample for every genome containing all the relevant metadata describing the genome and the sample of origin. The `genome_uploader` acts as the main linker to preserve sample metadata as much as possible. For every genome to register, you need an [INSDC](https://www.insdc.org/) run or assembly accession associated to the genome in order for the script to inherit its relevant metadata. On top of those metadata, the script adds metadata specified by the user that are specific to the genome, like taxonomy, statistics, or the tools used to generate it. The metadata that ENA requires are described in the checklist for [MAGs](<https://www.ebi.ac.uk/ena/browser/view/ERC000047>) and for [bins](<https://www.ebi.ac.uk/ena/browser/view/ERC000050>), respectively.
 
 ### Prepare Input TSV
 The `genome_uploader` takes as input one tsv (tab-separated values) table in the following format:
@@ -26,9 +26,9 @@ With columns indicating:
   * _completeness_: `float`
   * _contamination_: `float`
   * _rRNA_presence_: `True/False` if all among 5S, 16S, and 23S genes, and at least 18 tRNA genes, have been detected in the genome
-  * _NCBI_lineage_: full NCBI lineage - format: `x;y;z;...`. The same organism can be described in two different ways:  either in tax ids (`integers`) or `strings`. For example, the lineage for _E. coli_ can be:
-    * `Bacteria;Pseudomonadati;Pseudomonadota;Gammaproteobacteria;Enterobacterales;Enterobacteriaceae;Escherichia`
-    * `2;1224;1236;91347;543;561;562`
+  * _NCBI_lineage_: full NCBI lineage - format: `x;y;z;...`. The same organism can be described in two different ways: either in tax ids (`integers`) or `strings`. For example, the lineage for _E. coli_ can be:
+    * `d__Bacteria;k__Pseudomonadati;p__Pseudomonadota;c__Gammaproteobacteria;o__Enterobacterales;f__Enterobacteriaceae;g__Escherichia;s__Escherichia coli` - names must carry a rank prefix (`d__`, `p__`, `g__`, ...) and start with the domain
+    * `1;131567;2;3379134;1224;1236;91347;543;561;562` - tax ids must start with the NCBI root (`1`) and cellular organisms (`131567`), followed by the domain id (`2` for Bacteria, `2157` for Archaea, `2759` for Eukaryota)
   * _metagenome_: needs to be listed in the taxonomy tree [here](<https://www.ebi.ac.uk/ena/browser/view/408169?show=tax-tree>) (you might need to press "Tax tree - Show" in the right most section of the page)
   * _co-assembly_: `True/False`, whether the genome was generated from a co-assembly. N.B. the script only supports co-assemblies generated from the same project.
   * _genome_coverage_ : genome coverage against raw reads
@@ -36,7 +36,7 @@ With columns indicating:
   * _broad_environment_: `string` (explanation following)
   * _local_environment_: `string` (explanation following)
   * _environmental_medium_: `string` (explanation following)
-  * _chromosome_level_ (optional): `True/False`, whether the genome should be submitted as chromosome-level genome assembly (**bins can't be submitted** as chromosome-level genome assembly). If the column is missing or the cell is empty, it defaults to `False`. Genomes with `chromosome_level` set to `True` must have their contigs listed in a separate TSV passed with `--chromosome-info` - see [Submission of chromosome-level genome assembly](#submission-of-chromosome-level-genome-assembly) below.
+  * _chromosome_level_ (optional): `True/False`, whether the genome should be submitted as chromosome-level genome assembly (**bins can't be submitted** as chromosome-level genome assembly). If the column is missing or the cell is empty, it defaults to `False`. Genomes with `chromosome_level` set to `True` must have their contigs listed in a separate TSV passed with `--chromosome_info` - see [Submission of chromosome-level genome assembly](#submission-of-chromosome-level-genome-assembly) below.
 
 Columns marked `True/False` (`rRNA_presence`, `co-assembly` and `chromosome_level`) are not case sensitive and accept `True`/`Yes`/`Y` for true and `False`/`No`/`N` for false (e.g. `true`, `YES` and `n` are all valid). An empty cell counts as `False` where the column is allowed to be empty (`rRNA_presence` for bins, `chromosome_level`). Any other value stops the script with an error naming the column and the genomes.
 
@@ -49,7 +49,7 @@ For host-associated metagenomic samples, the three variables can be defined simi
 ## _Warnings_
 
 ### Mandatory vs Optional Fields
-All fields above are mandatory for MAG submission (see ENA's MAGs checklist [here](<https://www.ebi.ac.uk/ena/browser/view/ERC000047>)). However, if you are registering bins, you cand decide whether to omit the following fields: `completeness`, `contamination` and `rRNA_presence`(see ENA's bins checklist [here](<https://www.ebi.ac.uk/ena/browser/view/ERC000050>)). These values are used together to determine MAG quality according to MIMAG criteria (described [here](https://www.nature.com/articles/nbt.3893/tables/1)).
+All fields above (except `chromosome_level`) are mandatory for MAG submission (see ENA's MAGs checklist [here](<https://www.ebi.ac.uk/ena/browser/view/ERC000047>)). However, if you are registering bins, you can decide whether to omit the following fields: `completeness`, `contamination` and `rRNA_presence` (see ENA's bins checklist [here](<https://www.ebi.ac.uk/ena/browser/view/ERC000050>)). The columns themselves must still be present in the table, but their cells can be left empty. These values are used together to determine MAG quality according to MIMAG criteria (described [here](https://www.nature.com/articles/nbt.3893/tables/1)).
 
 If you already generated these for your bins, our recommendation is to include them for shareability and to describe your sample more accurately.
 
@@ -61,7 +61,7 @@ If you are working with your own, private data on ENA, you will need to add the 
 ### Submission of chromosome-level genome assembly
 By default `genome_uploader` submits input MAGs and bins as contig-level assemblies. High-quality MAGs, complete replicons (including plasmids, organelles, complete viral genomes, etc) can be submitted as chromosome-level assembly. Refer to the [official ENA documentation](<https://ena-docs.readthedocs.io/en/latest/submit/assembly/metagenome/mag.html#chromosome-assembly>) for more details.
 
-Genomes to submit this way have to be listed in a **separate, optional TSV** providing additional metadata passed with `--chromosome-info` - **one row per each sequence** in each assembly. Check [ENA docs](https://ena-docs.readthedocs.io/en/latest/submit/fileprep/assembly.html#chromosome-list-file) before populating this file. A genome can have several rows (e.g. one chromosome and one plasmid), all sharing the same `genome_name`, and each such genome must have `chromosome_level` set to `True` in the main `--genome_info` table. The file has these columns:
+Genomes to submit this way have to be listed in a **separate, optional TSV** providing additional metadata passed with `--chromosome_info` - **one row per each sequence** in each assembly. Check [ENA docs](https://ena-docs.readthedocs.io/en/latest/submit/fileprep/assembly.html#chromosome-list-file) before populating this file. A genome can have several rows (e.g. one chromosome and one plasmid), all sharing the same `genome_name`, and each such genome must have `chromosome_level` set to `True` in the main `--genome_info` table. The file has these columns:
 
 | Column | Required | Accepted values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | --- | --- |---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
@@ -78,7 +78,6 @@ Example - a genome with one chromosome and plasmid:
 | --- | --- | -- | --- | --- | --- |
 | ERR4647712_crispatus | contig_1 | 1 | chromosome | circular | |
 | ERR4647712_crispatus | contig_7 | pLAC3 | plasmid | circular | |
-| ERR4647712_crispatus | contig_8 | MIT | chromosome | linear | Mitochondrion |
 
 ### TPA generation and upload
 If uploading TPA (Third PArty) genomes, you will need to contact [ENA support](<https://www.ebi.ac.uk/ena/browser/support>) before using the script. They will provide instructions on how to correctly register a TPA project where to submit your genomes. If both TPA and non-TPA genomes need to be uploaded, please divide them in two batches and use the `--tpa` flag only with TPA genomes.
@@ -87,24 +86,26 @@ If uploading TPA (Third PArty) genomes, you will need to contact [ENA support](<
 Files to be uploaded will need to be compressed with gzip (`.gz`) or bzip2 (`.bz2`).
 
 ### Split your input tables
-No more than 5000 genomes can be submitted at the same time. If you have more than 5000, split your table into smaller ones and launch the `genome_uploader` for each table.
+Fewer than 5000 genomes can be submitted at the same time: the script stops with an error if the table has 5000 genomes or more. If you have that many, split your table into smaller ones and launch the `genome_uploader` for each table.
 
 ## Installation
 
 ### Installation with conda (recommended)
 
-Command will install all necessary dependencies into `genomeuploader` environment
+This command creates a separate `genome_uploader` conda environment with `genome_uploader` and all its dependencies, and activates it:
+
 ```bash
-conda install bioconda::genome-uploader
+conda create -n genome_uploader -c conda-forge -c bioconda genome-uploader
+conda activate genome_uploader
 ```
 
-### Installation with pip 
+### Installation with pip
 Install `genome_uploader` with:
 
 ```bash
 pip install genome_uploader
 ```
-Additionally, you need to download [the webin-cli.jar](https://github.com/enasequence/webin-cli) from the [latest release](https://github.com/enasequence/webin-cli/releases). 
+Additionally, you need to download [the webin-cli.jar](https://github.com/enasequence/webin-cli) from the [latest release](https://github.com/enasequence/webin-cli/releases), or let `webin_cli_handler` download it for you (see [Upload genomes](#upload-genomes)).
 
 
 ## Setting ENA Credentials
@@ -113,7 +114,13 @@ This tool requires your ENA Webin credentials to function. You can provide these
 
 ### Using an environment file
 
-Create a file named `.env` in your home directory (`~/.env`), your current working directory (`./.env`), or specify a custom file (default is `.env`).
+The script looks for an environment file in the following locations, in this order, and uses only the first one it finds:
+
+1. `~/.genome_uploader.config.env` (in your home directory)
+2. `./.genome_uploader.config.env` (in your current working directory)
+3. `./.env` (in your current working directory)
+
+The file only fills in variables that are not already set: if `ENA_WEBIN` or `ENA_WEBIN_PASSWORD` is exported in your shell, the shell value is used even when the file defines it too. If no file is found, only the shell variables are used.
 
 Add the following lines with your credentials:
 
@@ -145,21 +152,24 @@ genome_upload \
   --genome_info METADATA_FILE \
   (--mags | --bins) \
   [--centre_name CENTRE_NAME] \
-  [--chromosome-info CHROMOSOME_FILE] \
-  [--out] [--force] [--live] [--tpa]
+  [--chromosome_info CHROMOSOME_FILE] \
+  [--out OUT] [--force] [--live] [--tpa] [--private] \
+  [--test-suffix TEST_SUFFIX] [--verbose]
 ```
 
 where
   * `-u UPLOAD_STUDY`: study accession for genomes upload to ENA (in format ERPxxxxxx or PRJEBxxxxxx)
   * `--genome_info METADATA_FILE` : genomes metadata file in tsv format
-  * `--chromosome-info CHROMOSOME_FILE`: optional tsv listing genomes to submit as chromosomes. See [Submission of chromosome-level genome assembly submission](#submission-of-chromosome-level-genome-assembly) below.
-  * `-m, --mags, --b, --bins`: select either of these for bin **or** MAG upload. If in doubt, check [which definition fits best according to ENA](<https://ena-docs.readthedocs.io/en/latest/submit/assembly/metagenome.html>)
-  * `--out`: output folder (default: working directory)
+  * `--chromosome_info CHROMOSOME_FILE`: optional tsv listing genomes to submit as chromosomes. See [Submission of chromosome-level genome assembly submission](#submission-of-chromosome-level-genome-assembly) below.
+  * `-m, --mags, -b, --bins`: select either of these for MAG **or** bin upload. If in doubt, check [which definition fits best according to ENA](<https://ena-docs.readthedocs.io/en/latest/submit/assembly/metagenome.html>)
+  * `--out OUT`: output folder, in which the `MAG_upload` or `bin_upload` folder is created (default: working directory)
   * `--force`: forces reset of sample xmls generation. This is useful if you changed something in your tsv table, or if ENA metadata haven't been downloaded correctly (you can check this in `ENA_backup.json`).
-  * `--live`: registers genomes on ENA's live server. Omitting this option allows to validate samples beforehand (it will need the `-test` option in the upload command for the test submission to work)
+  * `--live`: registers genomes on ENA's live server. Omitting this option allows to validate samples beforehand (it will need the `--test` option in the upload command for the test submission to work)
   * `--centre_name CENTRE_NAME`: name of the center generating and uploading genomes. It must be provided for broker accounts. If omitted, ENA uses the account's registered center name. Check [ENA documentation](https://ena-docs.readthedocs.io/en/latest/submit/general-guide/data-brokering.html) for more details.
   * `--tpa`: if uploading TPA (Third PArty) generated genomes
   * `--private`: if data is private
+  * `--test-suffix TEST_SUFFIX`: suffix appended to genome names in test mode instead of the default timestamp. Can't be used with `--live`. See [Testing submission in normal mode vs strict submission](#testing-submission-in-normal-mode-vs-strict-submission)
+  * `--verbose`: enable debug logging
 
 > [!NOTE]
 > It is recommended to **validate** your genomes in test mode (i.e. without the `--live` argument in the registration step) before attempting the final upload. 
@@ -172,16 +182,18 @@ Sample xmls won't be regenerated automatically if a previous xml already exists.
 The script produces the following files and folders:
 ```bash
 bin_upload/MAG_upload
-├── manifests                       # also contains a *_chromosome_list.txt per genome submitted as a chromosome
+├── manifests                         # one <genome_name>.manifest per genome; also contains a *_chromosome_list.txt per genome submitted as a chromosome
 │    └── ...
-├── manifests_test                  # folder generated for validation in test mode
+├── manifests_test                    # same as manifests, generated in test mode
 │    └── ...
-├── ENA_backup.json                 # backup file to prevent re-download of metadata from ENA. Regeneration can be forced with --force
-├── genome_samples.xml              # xml generated to register samples on ENA before the upload
-├── registered_bins/MAGs.tsv        # list of genomes registered on ENA in live mode - needed for manifest generation
-├── registered_bins/MAGs_test.tsv   # list of genomes registered on ENA in test mode - needed for manifest generation
-└── submission.xml                  # xml used for genome registration on ENA
+├── ENA_backup.json                   # backup file to prevent re-download of metadata from ENA. Regeneration can be forced with --force
+├── genome_samples.xml                # xml generated to register samples on ENA before the upload
+├── registered_bins/MAGs.tsv          # list of genomes registered on ENA in live mode - needed for manifest generation
+├── registered_bins/MAGs_test.tsv     # list of genomes registered on ENA in test mode - needed for manifest generation
+└── submission_receipt.xml            # receipt returned by ENA for the genome registration
 ```
+
+If ENA registers only part of the genomes, the script retries the remaining ones once and writes `genome_samples_retry.xml` and `submission_receipt_retry.xml` alongside the files above.
 
 An example of output files and folder structure submitted in test mode can be found under the `examples` folder.
 
@@ -190,7 +202,7 @@ Once manifest files are generated, it is necessary to use ENA's [webin-cli](http
 
 More information about ENA's webin-cli can be found [in the ENA docs](<https://ena-docs.readthedocs.io/en/latest/submit/general-guide/webin-cli.html>).
 
-We recommend using a pre-installed [**webin_cli_handler**](https://github.com/EBI-Metagenomics/mgnify-pipelines-toolkit/blob/dev/mgnify_pipelines_toolkit/ena/webin_cli_handler.py) script.
+We recommend using a pre-installed [**webin_cli_handler**](https://github.com/EBI-Metagenomics/mgnify-pipelines-toolkit/blob/main/mgnify_pipelines_toolkit/ena/webin_cli_handler.py) script.
 
 > [!NOTE]
 >
@@ -202,7 +214,7 @@ Run live execution:
 
 ```bash
 webin_cli_handler \
-  --manifest <alias>.manifest \
+  --manifest MAG_upload/manifests \  # use `bin_upload` instead of `MAG_upload` for bins
   --context genome \
   --mode submit \
   [--test]
@@ -212,7 +224,7 @@ If you want to use your local Java .jar (downloaded after pip installation) prov
 
 Other options:
 ```bash
-webin_cli_handler 
+webin_cli_handler
 
   -h, --help            show this help message and exit
   -m, --manifest MANIFEST
@@ -224,8 +236,8 @@ webin_cli_handler
   --mode {submit,validate}
                         submit or validate
   --test                Specify to use test server instead of live
-  --fasta-dir FASTA_DIR
-                        Path to the FASTA files declared in the manifest file(s), required if manifest(s) reference file(s) that cannot be accessed from the execution directory
+  --input-dir INPUT_DIR
+                        Path to the data files (FASTA, FASTQ or BAM) declared in the manifest file(s), required if manifest(s) reference file(s) that cannot be accessed from the execution directory
   --outdir OUTDIR       Base output directory for webin-cli files
   --download-webin-cli  Specify if you do not have ena-webin-cli installed
   --download-webin-cli-directory DOWNLOAD_WEBIN_CLI_DIRECTORY
@@ -242,7 +254,7 @@ webin_cli_handler
   --java-heap-size-max JAVA_HEAP_SIZE_MAX
                         Java maximum heap size in GB (-Xmx); only added when explicitly provided
   --debug               Enable debug logging
-  --resume              Resume previous webin_cli_handler run: skip aliases already present in accessions output file
+  --resume              Resume previous webin_cli_handler run: skip aliases already present in accessions output file (submit mode only)
 ```
 
 ## Devs section
@@ -250,4 +262,4 @@ webin_cli_handler
 ### Testing submission in normal mode vs strict submission
 ENA's test servers reset every day. This means that if you try to register the same set of samples more than once in a single day, the request will fail because the automatically generated aliases would result as duplicates on ENA's servers. To prevent this issue, when you register samples in test mode, the `genome_uploader` appends a timestamp to each generated alias. This ensures that you can repeat your tests multiple times without running into duplicate-alias errors.
 
-However, when debugging or checking the script’s behavior in development mode, you might want the aliases to remain consistent across runs, so that repeated submissions refer to the same sample. To allow this, you can use the `--test-suffix` flag when running `genome_upload.py`, which lets you define a custom suffix instead of the automatic timestamp. This gives you more control over how sample aliases are generated during testing.
+However, when debugging or checking the script’s behavior in development mode, you might want the aliases to remain consistent across runs, so that repeated submissions refer to the same sample. To allow this, you can use the `--test-suffix` option when running `genome_upload`, which lets you define a custom suffix instead of the automatic timestamp. This gives you more control over how sample aliases are generated during testing.
