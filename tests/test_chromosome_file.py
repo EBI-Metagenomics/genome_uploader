@@ -1,5 +1,6 @@
 import bz2
 import gzip
+import json
 from pathlib import Path
 
 import pytest
@@ -141,11 +142,13 @@ class Tests:
         manifest_info = compute_manifests(genome_info)[alias]
         gu.generate_genome_manifest(manifest_info, {alias: "ERS0000001"})
 
-        manifest_text = (gu.manifest_dir / f"{alias}.manifest").read_text()
+        manifest = json.loads((gu.manifest_dir / f"{alias}.json").read_text())
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt"
 
         assert chromosome_list_path.exists()
-        assert f"CHROMOSOME_LIST\t{chromosome_list_path.resolve()}" in manifest_text
+        assert {"fileType": "CHROMOSOME_LIST", "fileName": str(chromosome_list_path.resolve())} in manifest["files"]
+        # text manifest is opt-in
+        assert not (gu.manifest_dir / f"{alias}.manifest").exists()
         assert chromosome_list_path.read_text() == "contig1\t1\tcircular-chromosome\n"
 
     def test_genome_with_multiple_chromosome_records_writes_all_lines(self, tmp_path):
