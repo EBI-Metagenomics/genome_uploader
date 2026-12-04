@@ -26,9 +26,9 @@ With columns indicating:
   * _completeness_: `float`
   * _contamination_: `float`
   * _rRNA_presence_: `True/False` if all among 5S, 16S, and 23S genes, and at least 18 tRNA genes, have been detected in the genome
-  * _NCBI_lineage_: full NCBI lineage - format: `x;y;z;...`. The same organism can be described in two different ways:  either in tax ids (`integers`) or `strings`. For example, the lineage for _E. coli_ can be:
-    * `Bacteria;Pseudomonadati;Pseudomonadota;Gammaproteobacteria;Enterobacterales;Enterobacteriaceae;Escherichia`
-    * `2;1224;1236;91347;543;561;562`
+  * _NCBI_lineage_: full NCBI lineage - format: `x;y;z;...`. The same organism can be described in two different ways: either in tax ids (`integers`) or `strings`. For example, the lineage for _E. coli_ can be:
+    * `d__Bacteria;k__Pseudomonadati;p__Pseudomonadota;c__Gammaproteobacteria;o__Enterobacterales;f__Enterobacteriaceae;g__Escherichia;s__Escherichia coli` - names must carry a rank prefix (`d__`, `p__`, `g__`, ...) and start with the domain
+    * `1;131567;2;3379134;1224;1236;91347;543;561;562` - tax ids must start with the NCBI root (`1`) and cellular organisms (`131567`), followed by the domain id (`2` for Bacteria, `2157` for Archaea, `2759` for Eukaryota)
   * _metagenome_: needs to be listed in the taxonomy tree [here](<https://www.ebi.ac.uk/ena/browser/view/408169?show=tax-tree>) (you might need to press "Tax tree - Show" in the right most section of the page)
   * _co-assembly_: `True/False`, whether the genome was generated from a co-assembly. N.B. the script only supports co-assemblies generated from the same project.
   * _genome_coverage_ : genome coverage against raw reads
@@ -78,7 +78,6 @@ Example - a genome with one chromosome and plasmid:
 | --- | --- | -- | --- | --- | --- |
 | ERR4647712_crispatus | contig_1 | 1 | chromosome | circular | |
 | ERR4647712_crispatus | contig_7 | pLAC3 | plasmid | circular | |
-| ERR4647712_crispatus | contig_8 | MIT | chromosome | linear | Mitochondrion |
 
 ### TPA generation and upload
 If uploading TPA (Third PArty) genomes, you will need to contact [ENA support](<https://www.ebi.ac.uk/ena/browser/support>) before using the script. They will provide instructions on how to correctly register a TPA project where to submit your genomes. If both TPA and non-TPA genomes need to be uploaded, please divide them in two batches and use the `--tpa` flag only with TPA genomes.
