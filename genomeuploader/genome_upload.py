@@ -388,7 +388,7 @@ class GenomeUpload:
                 "If you are submitting through a broker account, --centre_name is required."
             )
         self.force = args["force"]
-        # JSON manifests are always written; the tab-separated .manifest is optional
+        # JSON manifests are written by default; --text-manifest writes tab-separated .manifest files instead
         self.text_manifest = args.get("text_manifest", False)
 
         self.work_dir = Path(args["out"])
@@ -1033,8 +1033,8 @@ class GenomeUpload:
     def generate_genome_manifest(self, genome_info: dict, alias_to_sample: dict):
         """
         Generates manifest file(s) for a genome.
-        A webin-cli JSON manifest (<genome_name>.json) is always written; the legacy
-        tab-separated manifest (<genome_name>.manifest) is additionally written when
+        A webin-cli JSON manifest (<genome_name>.json) is written by default.
+        The legacy tab-separated manifest (<genome_name>.manifest) is written when
         text manifests were requested (--text-manifest).
         Args:
             genome_info (dict): Dictionary of genome metadata.
@@ -1083,9 +1083,10 @@ class GenomeUpload:
             )
             files.append(("CHROMOSOME_LIST", str(chromosome_list_path.resolve())))
 
-        self.write_json_manifest(genome_info, fields, files)
         if self.text_manifest:
             self.write_text_manifest(genome_info, fields, files)
+        else:
+            self.write_json_manifest(genome_info, fields, files)
 
     def write_json_manifest(self, genome_info: dict, fields: list, files: list):
         """
@@ -1195,7 +1196,7 @@ __version__ = importlib.metadata.version("genome_uploader")
     "--text-manifest",
     is_flag=True,
     default=False,
-    help="Also write tab-separated <genome_name>.manifest files. JSON manifests (<genome_name>.json) are always written.",
+    help="Write tab-separated <genome_name>.manifest files instead of JSON manifests (<genome_name>.json)",
 )
 @click.option("--verbose", is_flag=True, help="Enable debug logging")
 def main(

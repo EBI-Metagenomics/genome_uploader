@@ -312,11 +312,12 @@ class Tests:
         return gu
 
     def test_generate_genome_manifest_excludes_run_ref_when_missing(self, tmp_path):
-        gu = self._manifest_test_setup(tmp_path, text_manifest=True)
-
+        gu = self._manifest_test_setup(tmp_path)
         manifest = json.loads((gu.manifest_dir / "MAG1.json").read_text())
         assert "run_ref" not in manifest
 
+    def test_generate_genome_text_manifest_excludes_run_ref_when_missing(self, tmp_path):
+        gu = self._manifest_test_setup(tmp_path, text_manifest=True)
         manifest_text = (gu.manifest_dir / "MAG1.manifest").read_text()
         assert "RUN_REF\t" not in manifest_text
 
@@ -336,10 +337,10 @@ class Tests:
         assert manifest["run_ref"] == "ERR0000001"
         assert manifest["files"] == [{"fileType": "FASTA", "fileName": str((tmp_path / "MAG1.fa.gz").resolve())}]
 
-    def test_generate_genome_manifest_text_optional(self, tmp_path):
+    def test_generate_genome_manifest_text_only_with_flag(self, tmp_path):
         gu = self._manifest_test_setup(tmp_path, text_manifest=True, run_ref="ERR0000001")
 
-        assert (gu.manifest_dir / "MAG1.json").exists()
+        assert not (gu.manifest_dir / "MAG1.json").exists()
         lines = (gu.manifest_dir / "MAG1.manifest").read_text().splitlines()
         assert "STUDY\tERP000000" in lines
         assert "RUN_REF\tERR0000001" in lines

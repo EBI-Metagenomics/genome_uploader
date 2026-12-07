@@ -169,7 +169,7 @@ where
   * `--tpa`: if uploading TPA (Third PArty) generated genomes
   * `--private`: if data is private
   * `--test-suffix TEST_SUFFIX`: suffix appended to genome names in test mode instead of the default timestamp. Can't be used with `--live`. See [Testing submission in normal mode vs strict submission](#testing-submission-in-normal-mode-vs-strict-submission)
-  * `--text-manifest`: additionally write tab-separated `<genome_name>.manifest` files. JSON manifests (`<genome_name>.json`) are always generated
+  * `--text-manifest`: write tab-separated `<genome_name>.manifest` files instead of the default JSON manifests (`<genome_name>.json`)
   * `--verbose`: enable debug logging
 
 > [!NOTE]
@@ -183,7 +183,7 @@ Sample xmls won't be regenerated automatically if a previous xml already exists.
 The script produces the following files and folders:
 ```bash
 bin_upload/MAG_upload
-├── manifests                         # one <genome_name>.json per genome (plus <genome_name>.manifest with --text-manifest); also contains a *_chromosome_list.txt per genome submitted as a chromosome
+├── manifests                         # one <genome_name>.json per genome (or <genome_name>.manifest with --text-manifest); also contains a *_chromosome_list.txt per genome submitted as a chromosome
 │    └── ...
 ├── manifests_test                    # same as manifests, generated in test mode
 │    └── ...
