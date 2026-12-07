@@ -16,8 +16,17 @@ on:
         type: boolean
 
 jobs:
+  check-version:
+    if: github.event_name == 'release'
+    uses: ./.github/workflows/check_version.yml
+    with:
+      tag: ${{ github.event.release.tag_name }}
+
   build-and-push:
     name: Build and Push Docker Image
+    needs: check-version
+    # run on workflow_dispatch too, where check-version is skipped
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
 
     steps:
