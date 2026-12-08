@@ -1,0 +1,33 @@
+name: Check version
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_call:
+    inputs:
+      tag:
+        description: "Release tag that must match the pyproject.toml version"
+        required: true
+        type: string
+
+jobs:
+  check-version:
+    name: Check pyproject.toml version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # tags are needed for the PR comparison
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: "3.11"
+
+      - name: Check version matches release tag
+        if: inputs.tag != ''
+        run: python .github/scripts/check_version.py --tag "${{ inputs.tag }}"
+
+      - name: Check version was bumped since the latest release
+        if: inputs.tag == ''
+        run: python .github/scripts/check_version.py --latest-tag
