@@ -9,7 +9,9 @@ jobs:
   pytest:
     name: Run pytest
     runs-on: ubuntu-latest
-    environment: pypi
+    # no `environment:` here: using one creates a GitHub deployment per job,
+    # which shows up as "Deployment to pypi" notifications. ENA_WEBIN and
+    # ENA_WEBIN_PASSWORD are repository-level secrets.
     strategy:
       matrix:
         python-version: [ "3.11", "3.12", "3.13" ]
