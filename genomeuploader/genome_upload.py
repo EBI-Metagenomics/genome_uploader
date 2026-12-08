@@ -33,7 +33,6 @@ from genomeuploader.constants import (
     BIN_MANDATORY_FIELDS,
     COLLECTION_DATE_REGEX,
     DATE_FORMATS,
-    GEOGRAPHIC_LOCATIONS,
     GEOGRAPHY_DIGIT_COORDS,
     HQ,
     MAG_CHECKLIST,
@@ -53,7 +52,7 @@ from genomeuploader.constants import (
     RUN_ACCESSION_RE,
 )
 from genomeuploader import chromosome_file
-from genomeuploader.ena import EnaQuery
+from genomeuploader.ena import EnaQuery, get_checklist_countries
 from genomeuploader.ena_submit import EnaSubmit
 from genomeuploader.taxon_finder import TaxonFinder
 
@@ -122,6 +121,33 @@ def compute_mag_quality(completeness: float, contamination: float, rna_presence:
     return quality, completeness, contamination
 
 
+def normalise_country(value: str, allowed: frozenset) -> str:
+    """
+    Returns the checklist country for a sample's country value.
+    Drops a ':region' suffix (e.g. 'Norway:Bodo' -> 'Norway'). Values
+    the checklist doesn't accept become 'missing: third party data'.
+    Args:
+        value (str): Country value from the source sample.
+        allowed (frozenset): Country values the ENA checklist accepts.
+    Returns:
+        str: A value from allowed.
+    """
+    # checked before splitting: ENA's missing terms contain ':' as well
+    if value in allowed:
+        return value
+    country = value.split(":")[0].strip()
+    if country in allowed:
+        return country
+    return "missing: third party data"
+
+
+def unique_join(values: list) -> str:
+    """
+    Joins values with commas, keeping each value once in first-seen order.
+    """
+    return ",".join(dict.fromkeys(values))
+
+
 def multiple_element_set(metadata_list: list) -> bool:
     """
     Checks if a list contains more than one unique element.
@@ -178,10 +204,7 @@ def combine_ena_info(genome_info: dict, ena_dict: dict):
             genome_info[g]["study"] = study_list[0]
             genome_info[g]["description"] = description_list[0]
 
-            instrument = instrument_list[0]
-            if multiple_element_set(instrument_list):
-                instrument = ",".join(instrument_list)
-            genome_info[g]["sequencingMethod"] = instrument
+            genome_info[g]["sequencingMethod"] = unique_join(instrument_list)
 
             collection_date = collection_list[0]
             if multiple_element_set(collection_list):
@@ -211,13 +234,9 @@ def combine_ena_info(genome_info: dict, ena_dict: dict):
             except ValueError:
                 genome_info[g]["longitude"] = "not provided"
 
-            samples = samples_list[0]
-            if multiple_element_set(samples_list):
-                samples = ",".join(samples_list)
-            genome_info[g]["sample_accessions"] = samples
+            genome_info[g]["sample_accessions"] = unique_join(samples_list)
             if run_ref_list:
-                # dict.fromkeys() is a Python trick to remove duplicates while preserving order
-                genome_info[g]["run_ref"] = ",".join(dict.fromkeys(run_ref_list))
+                genome_info[g]["run_ref"] = unique_join(run_ref_list)
             else:
                 genome_info[g]["run_ref"] = None
         else:
@@ -731,7 +750,7 @@ class GenomeUpload:
             # trying other fields, as a different checklist might have 
             # been used, or metadata might be missing
             try:
-                country = sample_info["country"].split(":")[0]
+                country = sample_info["country"]
                 location = sample_info["location"]
                 if location:
                     if "N" in location:
@@ -765,8 +784,8 @@ class GenomeUpload:
             except ValueError:
                 raise IOError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
 
-        if country not in GEOGRAPHIC_LOCATIONS:
-            country = "missing: third party data"
+        checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
+        country = normalise_country(country, get_checklist_countries(checklist))
 
         metadata_dict = {
             "latitude": latitude,

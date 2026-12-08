@@ -16,8 +16,9 @@ ACCESSION_MAP = {
 }
 USER_ENV_FILE_PATH = ".genome_uploader.config.env"
 RUN_KEY_RENAME_MAP = {"sampleId": "sample_accession", "id": "run_accession", "instrumentModel": "instrument_model"}
+CHECKLIST_COUNTRY_FIELD = "geographic location (country and/or sea)"
 SAMPLE_ATTRIBUTE_MAP = {
-    "geographic location (country and/or sea)": "country",
+    CHECKLIST_COUNTRY_FIELD: "country",
     "geographic location (latitude)": "latitude",
     "geographic location (longitude)": "longitude",
     "collection date": "collection_date",

@@ -104,3 +104,24 @@ def test_get_sample_metadata_private_submission_public_sample(monkeypatch, genom
     assert metadata["latitude"].startswith("66.07")
     assert metadata["longitude"].startswith("12.58")
     assert metadata["collection_date"] == "2019-06-11"
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("Norway", "Norway"),
+        ("Norway:Bodo", "Norway"),
+        ("Norway: Bodo, Nordland", "Norway"),
+        ("Turkey", "missing: third party data"),
+        ("Czechia", "Czechia"),
+        ("missing: control sample", "missing: control sample"),
+        ("not collected", "not collected"),
+        ("Atlantis", "missing: third party data"),
+        ("", "missing: third party data"),
+    ],
+)
+def test_location_metadata_country(genome_upload_private_instance, value, expected):
+    # private samples carry latitude and longitude, public ones carry location
+    private_sample = {"sample_accession": "SAMEA1", "country": value, "latitude": "66.07", "longitude": "12.58"}
+    public_sample = {"sample_accession": "SAMEA1", "country": value, "location": "66.07 N 12.58 E"}
+    assert genome_upload_private_instance.get_location_metadata(private_sample)["country"] == expected
+    assert genome_upload_private_instance.get_location_metadata(public_sample)["country"] == expected

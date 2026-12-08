@@ -508,3 +508,32 @@ def test_extract_genomes_info_offline(tmp_path, monkeypatch, live, accessions, a
     for gen in genome_info:
         assert genome_info[gen][GENOME_NAME_FIELD] == "ERR6769700_bin.1"
         assert genome_info[gen]["accessionType"] == accession_type
+
+
+def test_combine_ena_info_coassembly_lists_each_value_once():
+    def run_info(instrument, sample):
+        return {
+            "instrumentModel": instrument,
+            "collectionDate": "2021-01-01",
+            "country": "Norway",
+            "study": "ERP1",
+            "projectDescription": "description",
+            "sampleAccession": sample,
+            "latitude": "66.07",
+            "longitude": "12.58",
+            "run_ref": None,
+        }
+
+    ena_dict = {
+        "ERR1": run_info("Illumina NovaSeq 6000", "SAMEA1"),
+        "ERR2": run_info("Illumina NovaSeq 6000", "SAMEA1"),
+        "ERR3": run_info("DNBSEQ-G400", "SAMEA2"),
+        "ERR4": run_info("Illumina NovaSeq 6000", "SAMEA2"),
+    }
+    genome_info = {"MAG1": {"co-assembly": True, "accessions": list(ena_dict)}}
+
+    combine_ena_info(genome_info, ena_dict)
+
+    assert genome_info["MAG1"]["sequencingMethod"] == "Illumina NovaSeq 6000,DNBSEQ-G400"
+    assert genome_info["MAG1"]["sample_accessions"] == "SAMEA1,SAMEA2"
+    assert genome_info["MAG1"]["accessions"] == "ERR1,ERR2,ERR3,ERR4"

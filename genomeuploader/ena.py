@@ -15,10 +15,12 @@
 # limitations under the License.
 
 
+import functools
 import json
 import logging
 import os
 import xml.dom.minidom as minidom
+import xml.etree.ElementTree as ET
 from pathlib import Path
 from time import sleep
 
@@ -29,6 +31,7 @@ from requests.exceptions import ConnectionError, HTTPError, RequestException, Ti
 from genomeuploader.config import (
     ACCESSION_MAP,
     ASSEMBLY_DEFAULT_FIELDS,
+    CHECKLIST_COUNTRY_FIELD,
     ENA_BROWSER_URL,
     ENA_SEARCH_URL,
     ENA_SUBMISSION_URL,
@@ -119,6 +122,47 @@ def configure_credentials(env_filename=USER_ENV_FILE_PATH):
         return None, None
 
     return username, password
+
+
+def parse_checklist_countries(checklist_xml):
+    """
+    Extracts the allowed country values from an ENA sample checklist XML.
+    Args:
+        checklist_xml (str | bytes): Checklist XML as served by the ENA browser API.
+    Returns:
+        frozenset: Allowed values of the country field, including ENA's missing-value terms.
+    Raises:
+        EnaParseError: If the checklist has no country field or the field has no values.
+    """
+    root = ET.fromstring(checklist_xml)
+    for field in root.iter("FIELD"):
+        if field.findtext("LABEL") == CHECKLIST_COUNTRY_FIELD:
+            values = frozenset(value.text for value in field.iter("VALUE") if value.text)
+            if values:
+                return values
+    raise EnaParseError(f"ENA checklist has no values for '{CHECKLIST_COUNTRY_FIELD}'.")
+
+
+@functools.cache
+def get_checklist_countries(checklist):
+    """
+    Fetches the allowed country values of an ENA sample checklist, once per run.
+    Args:
+        checklist (str): Checklist accession, e.g. ERC000047.
+    Returns:
+        frozenset: Allowed values of the country field.
+    """
+    url = f"{ENA_BROWSER_URL}/{checklist}"
+    for attempt in range(1, RETRY_COUNT + 1):
+        try:
+            response = requests.get(url, timeout=60)
+            response.raise_for_status()
+            break
+        except (Timeout, ConnectionError) as err:
+            if attempt == RETRY_COUNT:
+                raise ValueError(f"Could not fetch ENA checklist {checklist} after {attempt} attempts. Error: {err}")
+            sleep(1)
+    return parse_checklist_countries(response.content)
 
 
 class CredentialsManager:
