@@ -22,6 +22,7 @@ See the ENA docs:
 https://ena-docs.readthedocs.io/en/latest/submit/assembly/metagenome/mag.html#chromosome-assembly
 """
 
+import gzip
 from dataclasses import dataclass
 from fileinput import hook_compressed
 from pathlib import Path
@@ -409,7 +410,8 @@ def validate_contig_names(chromosome_metadata: dict[str, list[ChromosomeRecord]]
 
 def write_chromosome_list(manifest_dir: Path, alias: str, chromosome_records: list[ChromosomeRecord]) -> Path:
     """
-    Writes a chromosome list file for a genome, one line per chromosome record.
+    Writes a gzip-compressed chromosome list file for a genome, one line per chromosome record.
+    webin-cli only accepts CHROMOSOME_LIST files with a .gz or .bz2 suffix.
 
     Each line is formatted by ChromosomeRecord.to_chromosome_list_line(),
     e.g. ``chr1\t1\tlinear-chromosome`` or ``chrMT\tMIT\tcircular-chromosome\tMitochondrion``
@@ -421,12 +423,12 @@ def write_chromosome_list(manifest_dir: Path, alias: str, chromosome_records: li
         chromosome_records (list[ChromosomeRecord]): The genome's chromosome records
             (genome_info[gen]["chromosome_records"]).
     Returns:
-        Path: Path of the written chromosome list file.
+        Path: Path of the written (gzipped) chromosome list file.
     """
     # the chromosome values are validated and normalised upstream via
     # load_chromosome_metadata(); genomes with invalid values never reach this point
-    chromosome_list_path = manifest_dir / f"{alias}_chromosome_list.txt"
+    chromosome_list_path = manifest_dir / f"{alias}_chromosome_list.txt.gz"
     lines = [record.to_chromosome_list_line() for record in chromosome_records]
-    with open(chromosome_list_path, "w") as f:
+    with gzip.open(chromosome_list_path, "wt") as f:
         f.write("\n".join(lines) + "\n")
     return chromosome_list_path

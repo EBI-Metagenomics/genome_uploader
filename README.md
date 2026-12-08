@@ -107,6 +107,16 @@ pip install genome_uploader
 ```
 Additionally, you need to download [the webin-cli.jar](https://github.com/enasequence/webin-cli) from the [latest release](https://github.com/enasequence/webin-cli/releases), or let `webin_cli_handler` download it for you (see [Upload genomes](#upload-genomes)).
 
+### Installation from source (development)
+To run the latest code from this repository, including the test dependencies:
+
+```bash
+git clone https://github.com/EBI-Metagenomics/genome_uploader.git
+cd genome_uploader
+pip install -e ".[test]"
+```
+All runtime dependencies (including `biopython`) are declared in `pyproject.toml`.
+
 
 ## Setting ENA Credentials
 
@@ -154,7 +164,7 @@ genome_upload \
   [--centre_name CENTRE_NAME] \
   [--chromosome_info CHROMOSOME_FILE] \
   [--out OUT] [--force] [--live] [--tpa] [--private] \
-  [--test-suffix TEST_SUFFIX] [--verbose]
+  [--test-suffix TEST_SUFFIX] [--text-manifest] [--verbose]
 ```
 
 where
@@ -169,6 +179,7 @@ where
   * `--tpa`: if uploading TPA (Third PArty) generated genomes
   * `--private`: if data is private
   * `--test-suffix TEST_SUFFIX`: suffix appended to genome names in test mode instead of the default timestamp. Can't be used with `--live`. See [Testing submission in normal mode vs strict submission](#testing-submission-in-normal-mode-vs-strict-submission)
+  * `--text-manifest`: write tab-separated `<genome_name>.manifest` files instead of the default JSON manifests (`<genome_name>.json`)
   * `--verbose`: enable debug logging
 
 > [!NOTE]
@@ -182,7 +193,7 @@ Sample xmls won't be regenerated automatically if a previous xml already exists.
 The script produces the following files and folders:
 ```bash
 bin_upload/MAG_upload
-├── manifests                         # one <genome_name>.manifest per genome; also contains a *_chromosome_list.txt per genome submitted as a chromosome
+├── manifests                         # one <genome_name>.json per genome (or <genome_name>.manifest with --text-manifest); also contains a *_chromosome_list.txt per genome submitted as a chromosome
 │    └── ...
 ├── manifests_test                    # same as manifests, generated in test mode
 │    └── ...

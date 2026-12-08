@@ -1,3 +1,4 @@
+import json
 import subprocess
 import xml.etree.ElementTree as et
 from datetime import datetime as dt
@@ -278,7 +279,8 @@ class Tests:
         assert genome_info["MAG1"]["accessions"] == "SRR12059190"
         assert genome_info["MAG1"]["run_ref"] == "SRR12059190"
 
-    def test_generate_genome_manifest_excludes_run_ref_when_missing(self, tmp_path):
+    @staticmethod
+    def _manifest_test_setup(tmp_path, text_manifest=False, run_ref=None):
         args = {
             "bins": True,
             "live": False,
@@ -290,6 +292,7 @@ class Tests:
             "upload_study": "ERP000000",
             "genome_info": str(tmp_path / "genome_info.tsv"),
             "test_suffix": None,
+            "text_manifest": text_manifest,
         }
         gu = GenomeUpload(args)
         genome_info = {
@@ -303,14 +306,46 @@ class Tests:
             "accessions": "ERZ0000001",
             "genome_path": str(tmp_path / "MAG1.fa.gz"),
             "co-assembly": False,
-            "run_ref": None,
+            "run_ref": run_ref,
         }
-        alias_to_sample = {"MAG1": "ERS0000001"}
+        gu.generate_genome_manifest(genome_info, {"MAG1": "ERS0000001"})
+        return gu
 
-        gu.generate_genome_manifest(genome_info, alias_to_sample)
+    def test_generate_genome_manifest_excludes_run_ref_when_missing(self, tmp_path):
+        gu = self._manifest_test_setup(tmp_path)
+        manifest = json.loads((gu.manifest_dir / "MAG1.json").read_text())
+        assert "run_ref" not in manifest
+
+    def test_generate_genome_text_manifest_excludes_run_ref_when_missing(self, tmp_path):
+        gu = self._manifest_test_setup(tmp_path, text_manifest=True)
         manifest_text = (gu.manifest_dir / "MAG1.manifest").read_text()
-
         assert "RUN_REF\t" not in manifest_text
+
+    def test_generate_genome_manifest_json_only_by_default(self, tmp_path):
+        gu = self._manifest_test_setup(tmp_path, run_ref="ERR0000001")
+
+        assert not (gu.manifest_dir / "MAG1.manifest").exists()
+        manifest = json.loads((gu.manifest_dir / "MAG1.json").read_text())
+        assert manifest["study"] == "ERP000000"
+        assert manifest["sample"] == "ERS0000001"
+        assert manifest["assemblyname"] == "MAG1"
+        assert manifest["assembly_type"] == "binned metagenome"
+        assert manifest["coverage"] == 10.0
+        assert manifest["program"] == "megahit_v1.0.0"
+        assert manifest["platform"] == "ILLUMINA"
+        assert manifest["moleculetype"] == "genomic DNA"
+        assert manifest["run_ref"] == "ERR0000001"
+        assert manifest["fasta"] == {"value": str((tmp_path / "MAG1.fa.gz").resolve())}
+        assert "files" not in manifest
+
+    def test_generate_genome_manifest_text_only_with_flag(self, tmp_path):
+        gu = self._manifest_test_setup(tmp_path, text_manifest=True, run_ref="ERR0000001")
+
+        assert not (gu.manifest_dir / "MAG1.json").exists()
+        lines = (gu.manifest_dir / "MAG1.manifest").read_text().splitlines()
+        assert "STUDY\tERP000000" in lines
+        assert "RUN_REF\tERR0000001" in lines
+        assert f"FASTA\t{(tmp_path / 'MAG1.fa.gz').resolve()}" in lines
 
     def test_genomeuploader_coassembly_end_to_end(tmp_path):
         timestamp = str(int(dt.timestamp(dt.now())))
