@@ -107,6 +107,16 @@ pip install genome_uploader
 ```
 Additionally, you need to download [the webin-cli.jar](https://github.com/enasequence/webin-cli) from the [latest release](https://github.com/enasequence/webin-cli/releases), or let `webin_cli_handler` download it for you (see [Upload genomes](#upload-genomes)).
 
+### Installation from source (development)
+To run the latest code from this repository, including the test dependencies:
+
+```bash
+git clone https://github.com/EBI-Metagenomics/genome_uploader.git
+cd genome_uploader
+pip install -e ".[test]"
+```
+All runtime dependencies (including `biopython`) are declared in `pyproject.toml`.
+
 
 ## Setting ENA Credentials
 

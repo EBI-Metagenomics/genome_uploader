@@ -335,7 +335,8 @@ class Tests:
         assert manifest["platform"] == "ILLUMINA"
         assert manifest["moleculetype"] == "genomic DNA"
         assert manifest["run_ref"] == "ERR0000001"
-        assert manifest["files"] == [{"fileType": "FASTA", "fileName": str((tmp_path / "MAG1.fa.gz").resolve())}]
+        assert manifest["fasta"] == {"value": str((tmp_path / "MAG1.fa.gz").resolve())}
+        assert "files" not in manifest
 
     def test_generate_genome_manifest_text_only_with_flag(self, tmp_path):
         gu = self._manifest_test_setup(tmp_path, text_manifest=True, run_ref="ERR0000001")

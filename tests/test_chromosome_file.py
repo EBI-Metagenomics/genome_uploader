@@ -146,7 +146,7 @@ class Tests:
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt.gz"
 
         assert chromosome_list_path.exists()
-        assert {"fileType": "CHROMOSOME_LIST", "fileName": str(chromosome_list_path.resolve())} in manifest["files"]
+        assert manifest["chromosome_list"] == {"value": str(chromosome_list_path.resolve())}
         # text manifest is opt-in
         assert not (gu.manifest_dir / f"{alias}.manifest").exists()
         assert gzip.open(chromosome_list_path, "rt").read() == "contig1\t1\tcircular-chromosome\n"
