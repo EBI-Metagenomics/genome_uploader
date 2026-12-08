@@ -1,4 +1,5 @@
 import json
+from urllib.parse import parse_qs
 
 import pytest
 import responses
@@ -50,6 +51,9 @@ def test_ena_run(public_run_data, private_run_data, public_run_json, private_run
     ena_run_private = EnaQuery(accession="ERR4918394", query_type="run", private=True)
     assert ena_run_public.build_query() == public_run_data
     assert ena_run_private.build_query() == private_run_data
+    # the platform must be requested explicitly, otherwise manifests get PLATFORM "None"
+    public_request_fields = parse_qs(responses.calls[0].request.body)["fields"][0].split(",")
+    assert "instrument_model" in public_request_fields
 
 
 @responses.activate

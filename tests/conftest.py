@@ -85,7 +85,8 @@ def public_run_data():
     return {
         "run_accession": "ERR4918394",
         "sample_accession": "SAMEA7687881",
-        "secondary_study_accession": "ERP125469"
+        "secondary_study_accession": "ERP125469",
+        "instrument_model": "DNBSEQ-G400",
     }
 
 
@@ -95,7 +96,8 @@ def private_run_data():
     return {
         "run_accession": "ERR4918394",
         "sample_accession": "ERS5444411",
-        "secondary_study_accession": "ERP125469"
+        "secondary_study_accession": "ERP125469",
+        "instrument_model": "DNBSEQ-G400",
     }
 
 
