@@ -1099,7 +1099,7 @@ class GenomeUpload:
             None
         """
         manifest_path = self.manifest_dir / f'{genome_info["genome_name"]}.json'
-        # webin-cli matches manifest field names case-insensitively
+        # all fields should be lowercase
         manifest = {k.lower(): v for k, v in fields}
         manifest["files"] = [{"fileType": file_type, "fileName": file_name} for file_type, file_name in files]
         logger.info(f"Writing manifest file (.json) for {genome_info['alias']}.")
