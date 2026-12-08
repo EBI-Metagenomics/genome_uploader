@@ -45,6 +45,7 @@ def main():
 
     if args.tag:
         if parse(args.tag) != parse(version):
+            # failing (return exit_code = 1)
             sys.exit(
                 f"::error file=pyproject.toml::Release tag {args.tag} does not match pyproject.toml version {version}. "
                 "Bump the version in pyproject.toml, then recreate the release."
