@@ -755,7 +755,7 @@ class GenomeUpload:
             try:
                 latitude = "{:.{}f}".format(round(float(latitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
             except ValueError:
-                raise IOError("Latitude could not be parsed. Check metadata for run {}.".format(sample_info.get("sample_accession")))
+                raise IOError(f"Latitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
 
         if longitude not in MISSING_LOCATION_DATA:
             try:
@@ -763,7 +763,7 @@ class GenomeUpload:
                     round(float(longitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS
                 )
             except ValueError:
-                raise IOError("Longitude could not be parsed. Check metadata for run {}.".format(sample_info.get("sample_accession")))
+                raise IOError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
 
         if country not in GEOGRAPHIC_LOCATIONS:
             country = "missing: third party data"
@@ -843,24 +843,26 @@ class GenomeUpload:
                 for acc in genome_info[g]["accessions"]:
                     if acc in temp_dict:
                         continue
-                    if genome_info[g]["accessionType"] == "assembly":
-                        assembly_query = EnaQuery(acc, "assembly", self.private)
-                        general_info = assembly_query.build_query() or {}  # format {'analysis_accession': 'ERZ', 'study_accession': 'PRJ', 'sample_accession': 'SAMN', "sampling_platform": ".."}
-                        study_accession = general_info.get("study_accession")
+                    accession_type = genome_info[g]["accessionType"]
+                    general_info = EnaQuery(acc, accession_type, self.private).build_query()
+                    if not general_info:
+                        raise ValueError(f"No {accession_type} metadata found in ENA for {acc}.")
+                    if accession_type == "assembly":
+                        # format {'study_accession': 'PRJ', 'sample_accession': 'SAMN', 'sampling_platform': '..'}
+                        study_accession = general_info["study_accession"]
                         instrument_model = general_info["sampling_platform"]
-                        run_ref_query = EnaQuery(acc, "run_assembly", self.private)
-                        run_ref = run_ref_query.build_query()
-                    else:
-                        run_query = EnaQuery(acc, "run", self.private)
-                        general_info = run_query.build_query()
-                        study_accession = general_info.get("secondary_study_accession")
-                        instrument_model = general_info.get("instrument_model")
+                        run_ref = EnaQuery(acc, "run_assembly", self.private).build_query()
+                    elif accession_type == "run":
+                        study_accession = general_info["secondary_study_accession"]
+                        instrument_model = general_info["instrument_model"]
                         run_ref = acc
+                    else:
+                        raise ValueError(f"Unsupported accession type '{accession_type}' for {acc}: expected 'run' or 'assembly'.")
 
                     if study_accession not in study_descriptions:
                         study_descriptions[study_accession] = self.get_project_description(study_accession)
 
-                    sample_accession = general_info.get("sample_accession")
+                    sample_accession = general_info["sample_accession"]
                     metadata_dict = self.get_sample_metadata(sample_accession)
 
                     temp_dict[acc] = {
@@ -1075,7 +1077,7 @@ class GenomeUpload:
             fields.append(("TPA", "true"))
 
         files = [("FASTA", str(Path(genome_info["genome_path"]).resolve()))]
-        if genome_info.get(CHROMOSOME_LEVEL_FIELD):
+        if genome_info[CHROMOSOME_LEVEL_FIELD]:
             chromosome_list_path = chromosome_file.write_chromosome_list(
                 self.manifest_dir,
                 genome_info["alias"],

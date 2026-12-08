@@ -265,7 +265,7 @@ class EnaQuery:
                 "run_accession": run_data["id"],
                 "secondary_study_accession": run_data["studyId"],
                 "sample_accession": run_data["sampleId"],
-                "instrument_model": run_data.get("instrumentModel"),
+                "instrument_model": run_data["instrumentModel"],
             }
 
         data = self._fetch_ena_data(url=url, mode="single_json", reformatter=reformatter)
@@ -316,23 +316,18 @@ class EnaQuery:
             logger.info(f"private runs {result} for assembly {self.accession} returned from ENA")
         return result
 
-    def _get_assembly_platform_from_xml(self):
-        if self.private:
-            url = f"{self.private_url}/analyses/xml/{self.accession}"
-        else:
-            url = f"{self.browser_url}/{self.accession}"
+    @staticmethod
+    def _platform_from_xml(xml_doc):
+        """Returns the PLATFORM of an analysis XML's SEQUENCE_ASSEMBLY, or None if it has none."""
+        for seq in xml_doc.getElementsByTagName("SEQUENCE_ASSEMBLY"):
+            platform_nodes = seq.getElementsByTagName("PLATFORM")
+            if platform_nodes and platform_nodes[0].firstChild:
+                return platform_nodes[0].firstChild.nodeValue
+        return None
 
-        def reformatter(xml_doc):
-            for seq in xml_doc.getElementsByTagName("SEQUENCE_ASSEMBLY"):
-                platform_nodes = seq.getElementsByTagName("PLATFORM")
-                if platform_nodes:
-                    node = platform_nodes[0].firstChild
-                    if node:
-                        return {"sampling_platform": node.nodeValue}
-            return None
-
-        result = self._fetch_ena_data(url=url, mode="xml", reformatter=reformatter)
-        return result
+    def _get_public_assembly_platform_from_xml(self):
+        url = f"{self.browser_url}/{self.accession}"
+        return self._fetch_ena_data(url=url, mode="xml", reformatter=self._platform_from_xml)
 
     def _get_private_assembly_info(self):
         url = f"{self.private_url}/analyses/xml/{self.accession}"
@@ -345,13 +340,13 @@ class EnaQuery:
             sample_refs = xml_doc.getElementsByTagName("SAMPLE_REF")
             if sample_refs and sample_refs[0].hasAttribute("accession"):
                 result["sample_accession"] = sample_refs[0].getAttribute("accession")
-            return result if result else None
+            if not result:
+                return None
+            # the private report API has no platform field; it is read from the same analysis XML
+            result["sampling_platform"] = self._platform_from_xml(xml_doc)
+            return result
 
         result = self._fetch_ena_data(url=url, mode="xml", reformatter=reformatter)
-        if not result.get("sampling_platform"):
-            # It seems that field is not indexed in ENA's API
-            xml_result = self._get_assembly_platform_from_xml() or {}
-            result['sampling_platform'] = xml_result.get('sampling_platform')
         logger.debug(f"{self.accession} private assembly info returned from ENA")
         return result
 
@@ -363,10 +358,9 @@ class EnaQuery:
             "fields": ASSEMBLY_DEFAULT_FIELDS,
         })
         result = self._fetch_ena_data(data=data, method="post", mode="single_json")
-        if not result.get("sampling_platform"):
+        if not result["sampling_platform"]:
             # It seems that field is not indexed in ENA's API
-            xml_result = self._get_assembly_platform_from_xml() or {}
-            result['sampling_platform'] = xml_result.get('sampling_platform')
+            result["sampling_platform"] = self._get_public_assembly_platform_from_xml()
         logger.debug(f"{self.accession} public assembly info returned from ENA")
         return result
 
@@ -443,7 +437,7 @@ class EnaQuery:
             "sample": (self._get_private_sample, self._get_public_sample),
         }
 
-        private_api, public_api = api_map.get(self.query_type, (None, None))
+        private_api, public_api = api_map[self.query_type]
 
         if self.private:
             try:
