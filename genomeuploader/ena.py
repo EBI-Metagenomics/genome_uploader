@@ -33,6 +33,7 @@ from genomeuploader.config import (
     ENA_SEARCH_URL,
     ENA_SUBMISSION_URL,
     RETRY_COUNT,
+    RUN_DEFAULT_FIELDS,
     RUN_KEY_RENAME_MAP,
     SAMPLE_ATTRIBUTE_MAP,
     SAMPLE_DEFAULT_FIELDS,
@@ -264,6 +265,7 @@ class EnaQuery:
                 "run_accession": run_data["id"],
                 "secondary_study_accession": run_data["studyId"],
                 "sample_accession": run_data["sampleId"],
+                "instrument_model": run_data.get("instrumentModel"),
             }
 
         data = self._fetch_ena_data(url=url, mode="single_json", reformatter=reformatter)
@@ -273,7 +275,7 @@ class EnaQuery:
     def _get_public_run(self):
         data = get_default_params()
         data.update(
-            {"result": "read_run", "query": f'run_accession="{self.accession}"', "fields": "secondary_study_accession,sample_accession"}
+            {"result": "read_run", "query": f'run_accession="{self.accession}"', "fields": RUN_DEFAULT_FIELDS}
         )
         result = self._fetch_ena_data(data=data, method="post", mode="single_json")
         logger.info(f"{self.accession} public run returned from ENA")
