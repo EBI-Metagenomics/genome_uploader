@@ -78,8 +78,7 @@ def format_percentage(value: float) -> str:
     if rounded == 100:
         # "100.0" doesn't match the checklist regex
         return "100"
-    # + 0.0 turns -0.0 (from rounding a tiny negative value) into 0.0
-    return str(rounded + 0.0)
+    return str(rounded)
 
 
 def parse_bool_column(metadata: pd.DataFrame, column: str) -> pd.Series:

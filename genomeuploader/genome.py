@@ -34,7 +34,6 @@ class EnaMetadata:
     # one value per run or assembly, merged lists hold each value once
     sample_accessions: list[str]
     sequencing_methods: list[str]
-    # referenced in the manifest's RUN_REF: the run itself, or the runs an assembly was built from;
     # empty if ENA knows no run
     run_accessions: list[str]
     collection_date: str
@@ -61,8 +60,7 @@ class Genome:
     binning_software: str
     binning_parameters: str
     stats_generation_software: str
-    # as given in --genome_info (rounded when written to the sample XML);
-    # None only for bins with an empty cell: the bin checklist doesn't require them
+    # None only for bins with an empty cell: the bin checklist only recomends them
     completeness: Optional[float]
     contamination: Optional[float]
     genome_coverage: float

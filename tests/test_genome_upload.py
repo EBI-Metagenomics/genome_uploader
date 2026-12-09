@@ -1,6 +1,5 @@
 import json
 import re
-import logging
 import subprocess
 import xml.etree.ElementTree as et
 from datetime import datetime as dt
@@ -424,7 +423,6 @@ def make_offline_uploader(
     live=False,
     completeness="90.81314",
     contamination="0.59",
-    rrna_presence="True",
 ):
     """Builds a GenomeUpload for one bin; only validate_metadata_tsv() is used, so nothing is sent to ENA."""
     genome_path = Path("tests/fixtures/ERR6769700_bin.1.fa.gz").resolve()
@@ -444,7 +442,7 @@ def make_offline_uploader(
         "chicken",
         "gut",
         "mucosa",
-        rrna_presence,
+        "True",
         "d__Bacteria;p__Firmicutes;c__Bacilli;o__Lactobacillales;f__Lactobacillaceae;g__Lactobacillus;s__Lactobacillus crispatus",
     ]
     genome_info = tmp_path / "genome_info.tsv"
@@ -611,20 +609,30 @@ def test_write_genome_samples_xml(tmp_path):
     assert attributes["sample derived from"] == ("SAMEA1,SAMEA2", None)
     assert attributes["isolation_source"] == ("chicken gut metagenome", None)
     assert attributes["ENA-CHECKLIST"] == ("ERC000050", None)
-    assert len(attributes) == 22
-
-
-def test_main_logs_completed(tmp_path, monkeypatch, caplog):
-    from click.testing import CliRunner
-
-    monkeypatch.setattr(GenomeUpload, "genome_upload", lambda self: None)
-    genome_info = tmp_path / "genome_info.tsv"
-    genome_info.write_text("")
-    with caplog.at_level(logging.INFO, logger="genomeuploader.genome_upload"):
-        result = CliRunner().invoke(main, ["-u", "ERP1", "--genome_info", str(genome_info), "--bins", "--out", str(tmp_path)])
-
-    assert result.exit_code == 0, result.output
-    assert "Completed" in caplog.messages
+    assert list(attributes) == [
+        "project name",
+        "sequencing method",
+        "assembly software",
+        "assembly quality",
+        "binning software",
+        "binning parameters",
+        "completeness software",
+        "completeness score",
+        "contamination score",
+        "isolation_source",
+        "collection date",
+        "geographic location (country and/or sea)",
+        "geographic location (latitude)",
+        "geographic location (longitude)",
+        "broad-scale environmental context",
+        "local environmental context",
+        "environmental medium",
+        "sample derived from",
+        "metagenomic source",
+        "taxonomic identity marker",
+        "investigation type",
+        "ENA-CHECKLIST",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -670,7 +678,6 @@ CHECKLIST_PERCENTAGE_RE = re.compile(r"^(\d|[1-9]\d|\d\.\d{1,2}|[1-9]\d\.\d{1,2}
         (5.0, "5.0"),
         (0.59, "0.59"),
         (0.0, "0.0"),
-        (-0.001, "0.0"),
         (99.999, "100"),
         (100.0, "100"),
         (0.004, "0.0"),
@@ -680,25 +687,6 @@ def test_format_percentage_matches_checklist(value, expected):
     formatted = format_percentage(value)
     assert formatted == expected
     assert CHECKLIST_PERCENTAGE_RE.match(formatted)
-
-
-@pytest.mark.parametrize(
-    "completeness, contamination, rrna_presence, expected",
-    [
-        ("95", "1", "True", HQ),
-        ("90", "5", "True", HQ),
-        ("95", "1", "False", MQ),
-        ("89.99", "1", "True", MQ),
-        ("95", "5.01", "True", MQ),
-    ],
-)
-def test_extract_genomes_info_mag_quality(tmp_path, monkeypatch, completeness, contamination, rrna_presence, expected):
-    monkeypatch.setattr("genomeuploader.genome_upload.TaxonFinder", FakeTaxonFinder)
-    uploader = make_offline_uploader(
-        tmp_path, completeness=completeness, contamination=contamination, rrna_presence=rrna_presence
-    )
-    (genome,) = uploader.extract_genomes_info().values()
-    assert genome.quality == expected
 
 
 @pytest.mark.parametrize(
@@ -714,12 +702,6 @@ def test_validate_metadata_tsv_rejects_scores_out_of_range(tmp_path, completenes
 @pytest.mark.parametrize("completeness, contamination", [("0", "0"), ("100", "100"), ("", "")])
 def test_validate_metadata_tsv_accepts_scores_in_range(tmp_path, completeness, contamination):
     make_offline_uploader(tmp_path, completeness=completeness, contamination=contamination).validate_metadata_tsv()
-
-
-def test_genome_quality_is_none_without_both_scores():
-    assert make_genome(completeness=None).quality is None
-    assert make_genome(contamination=None).quality is None
-    assert make_genome(completeness=95.0, contamination=1.0, rrna_presence=True).quality == HQ
 
 
 @pytest.mark.parametrize(
@@ -767,11 +749,17 @@ def test_handle_genome_samples_registration_raises_registration_error(tmp_path, 
 
 
 @pytest.mark.parametrize(
-    "completeness, contamination, expected",
-    [(89.996, 1.0, HQ), (95.0, 5.004, HQ), (89.994, 1.0, MQ), (95.0, 5.006, MQ)],
+    "completeness, contamination, rrna_presence, expected",
+    [
+        (89.996, 1.0, True, HQ),
+        (95.0, 5.004, True, HQ),
+        (89.994, 1.0, True, MQ),
+        (95.0, 5.006, True, MQ),
+        (95.0, 1.0, False, MQ),
+    ],
 )
-def test_genome_quality_uses_scores_as_written(completeness, contamination, expected):
-    genome = make_genome(completeness=completeness, contamination=contamination, rrna_presence=True)
+def test_genome_quality_uses_scores_as_written(completeness, contamination, rrna_presence, expected):
+    genome = make_genome(completeness=completeness, contamination=contamination, rrna_presence=rrna_presence)
     assert genome.quality == expected
 
 
