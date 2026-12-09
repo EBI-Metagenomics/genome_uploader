@@ -18,6 +18,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from genomeuploader.chromosome_file import ChromosomeRecord
+from genomeuploader.constants import HQ, MQ
 
 
 @dataclass
@@ -60,10 +61,10 @@ class Genome:
     binning_software: str
     binning_parameters: str
     stats_generation_software: str
-    completeness: float
-    contamination: float
-    # MIMAG quality description (HQ or MQ)
-    quality: str
+    # as given in --genome_info (rounded when written to the sample XML);
+    # None only for bins with an empty cell: the bin checklist doesn't require them
+    completeness: Optional[float]
+    contamination: Optional[float]
     genome_coverage: float
     metagenome: str
     co_assembly: bool
@@ -78,3 +79,15 @@ class Genome:
     scientific_name: str
     # set by GenomeUpload.extract_ena_info()
     ena: Optional[EnaMetadata] = field(default=None)
+
+    @property
+    def quality(self) -> Optional[str]:
+        """
+        MIMAG quality description: HQ or MQ, or None if completeness or contamination
+        is missing (bins only).
+        """
+        if self.completeness is None or self.contamination is None:
+            return None
+        if self.completeness >= 90 and self.contamination <= 5 and self.rrna_presence:
+            return HQ
+        return MQ

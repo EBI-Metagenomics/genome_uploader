@@ -453,6 +453,9 @@ BIN_MANDATORY_FIELDS = [
 
 MAG_MANDATORY_FIELDS = BIN_MANDATORY_FIELDS + [RRNA_PRESENCE_FIELD, COMPLETENESS_FIELD, CONTAMINATION_FIELD]
 
+# sample XML attributes the bin checklist only recommends
+BIN_SAMPLE_OPTIONAL_ATTRIBUTES = {"assembly quality", "completeness score", "contamination score"}
+
 TRUE_VALUES = ["true", "yes", "y"]
 FALSE_VALUES = ["false", "no", "n"]
 

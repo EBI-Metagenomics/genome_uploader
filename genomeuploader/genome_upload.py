@@ -31,15 +31,14 @@ from genomeuploader.constants import (
     BIN_CHECKLIST,
     BIN_CHECKLIST_TYPE,
     BIN_MANDATORY_FIELDS,
+    BIN_SAMPLE_OPTIONAL_ATTRIBUTES,
     COLLECTION_DATE_REGEX,
     DATE_FORMATS,
     GEOGRAPHY_DIGIT_COORDS,
-    HQ,
     MAG_CHECKLIST,
     MAG_CHECKLIST_TYPE,
     MAG_MANDATORY_FIELDS,
     METAGENOMES,
-    MQ,
     MISSING_LOCATION_DATA,
     MISSING_COLLECTION_DATE,
     GENOME_NAME_FIELD,
@@ -63,21 +62,22 @@ logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 
-def round_stats(stats: float) -> float:
+def format_percentage(value: float) -> str:
     """
-    Rounds a float value to two decimal places for genome statistics to respect ENA's checklists.
+    Formats a completeness or contamination score the way ENA's checklists accept it:
+    a number from 0 to 99 with up to two decimals, or exactly 100
+    (checklist regex ^(\\d|[1-9]\\d|\\d\\.\\d{1,2}|[1-9]\\d\\.\\d{1,2}|100)$).
     Args:
-        stats (float): The input statistic value to round.
+        value (float): Score in percent.
     Returns:
-        float: Rounded statistic.
+        str: The score rounded to two decimals, e.g. "90.81", "5.0" or "100".
     """
-    new_stat = round(float(stats), 2)
-    if new_stat == 100.0:
-        new_stat = 100
-    if new_stat == 0:
-        new_stat = 0.0
-
-    return new_stat
+    rounded = round(value, 2)
+    if rounded == 100:
+        # "100.0" doesn't match the checklist regex
+        return "100"
+    # + 0.0 turns -0.0 (from rounding a tiny negative value) into 0.0
+    return str(rounded + 0.0)
 
 
 def parse_bool_column(metadata: pd.DataFrame, column: str) -> pd.Series:
@@ -104,24 +104,6 @@ def parse_bool_column(metadata: pd.DataFrame, column: str) -> pd.Series:
             f"genomes: {', '.join(metadata.loc[invalid, 'genome_name'].astype(str))}"
         )
     return values.isin(TRUE_VALUES)
-
-
-def compute_mag_quality(completeness: float, contamination: float, rna_presence: bool) -> tuple[str, float, float]:
-    """
-    Computes the quality of a genome based on MIMAGs criteria.
-    Args:
-        completeness (float): Genome completeness percentage.
-        contamination (float): Genome contamination percentage.
-        rna_presence (bool): Whether rRNA genes are present (5S, 16S, 23S).
-    Returns:
-        tuple[str, float, float]: (quality string, completeness, contamination)
-    """
-    rna_presence = str(rna_presence).strip().lower() in TRUE_VALUES
-    quality = MQ
-    if float(completeness) >= 90 and float(contamination) <= 5 and rna_presence:
-        quality = HQ
-
-    return quality, completeness, contamination
 
 
 def normalise_country(value: str, allowed: frozenset) -> str:
@@ -263,7 +245,9 @@ def sample_attributes(genome: Genome) -> list[tuple]:
     """
     Returns the (tag, value, units) sample attributes of a genome taken from its metadata.
     """
-    return [
+    completeness = None if genome.completeness is None else format_percentage(genome.completeness)
+    contamination = None if genome.contamination is None else format_percentage(genome.contamination)
+    attributes = [
         ("project name", genome.ena.project_description, None),
         ("sequencing method", ",".join(genome.ena.sequencing_methods), None),
         ("assembly software", genome.assembly_software, None),
@@ -271,8 +255,8 @@ def sample_attributes(genome: Genome) -> list[tuple]:
         ("binning software", genome.binning_software, None),
         ("binning parameters", genome.binning_parameters, None),
         ("completeness software", genome.stats_generation_software, None),
-        ("completeness score", genome.completeness, "%"),
-        ("contamination score", genome.contamination, "%"),
+        ("completeness score", completeness, "%"),
+        ("contamination score", contamination, "%"),
         ("isolation_source", genome.metagenome, None),
         ("collection date", genome.ena.collection_date, None),
         ("geographic location (country and/or sea)", genome.ena.country, None),
@@ -283,6 +267,11 @@ def sample_attributes(genome: Genome) -> list[tuple]:
         ("environmental medium", genome.environmental_medium, None),
         ("sample derived from", ",".join(genome.ena.sample_accessions), None),
         ("metagenomic source", genome.metagenome, None),
+    ]
+    return [
+        (tag, value, units)
+        for tag, value, units in attributes
+        if not (tag in BIN_SAMPLE_OPTIONAL_ATTRIBUTES and value is None)
     ]
 
 
@@ -461,6 +450,19 @@ class GenomeUpload:
         except ValueError:
             raise ValueError("Completeness, contamination and coverage values should be formatted as floats")
 
+        # completeness and contamination are percentages; empty cells (bins only) are allowed
+        range_errors = []
+        for column in (COMPLETENESS_FIELD, CONTAMINATION_FIELD):
+            values = pd.to_numeric(metadata[column])
+            out_of_range = values.notna() & ((values < 0) | (values > 100))
+            if out_of_range.any():
+                range_errors.append(
+                    f"{column} must be between 0 and 100 for the following genomes: "
+                    f"{', '.join(metadata.loc[out_of_range, GENOME_NAME_FIELD].astype(str))}"
+                )
+        if range_errors:
+            raise ValueError("\n".join(range_errors))
+
         # check whether all co-assemblies have more than one run or one assembly associated and vice versa
         accession_comparison["co-assembly"] = metadata["co-assembly"]
         coassembly_discrepancy = accession_comparison[
@@ -570,11 +572,9 @@ class GenomeUpload:
             accessions = row["accessions"].split(",")
             accession_type = "assembly" if ASSEMBLY_ACCESSION_RE.findall(accessions[0]) else "run"
 
-            quality, completeness, contamination = compute_mag_quality(
-                round_stats(row[COMPLETENESS_FIELD]),
-                round_stats(row[CONTAMINATION_FIELD]),
-                row[RRNA_PRESENCE_FIELD],
-            )
+            # empty stats only reach here for bins: MAGs with empty cells fail validation
+            completeness = None if pd.isna(row[COMPLETENESS_FIELD]) else float(row[COMPLETENESS_FIELD])
+            contamination = None if pd.isna(row[CONTAMINATION_FIELD]) else float(row[CONTAMINATION_FIELD])
 
             # chromosome_level already comes from --genome_info and was cross-checked above
             chromosome_records = self.chromosome_metadata.get(row[GENOME_NAME_FIELD], [])
@@ -600,7 +600,6 @@ class GenomeUpload:
                 stats_generation_software=row["stats_generation_software"],
                 completeness=completeness,
                 contamination=contamination,
-                quality=quality,
                 genome_coverage=row["genome_coverage"],
                 metagenome=row["metagenome"],
                 co_assembly=row[CO_ASSEMBLY_FIELD],
