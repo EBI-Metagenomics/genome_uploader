@@ -542,6 +542,26 @@ def test_combine_ena_info_coassembly_lists_each_value_once():
     assert genomes["MAG1"].ena.run_accessions == []
 
 
+@pytest.mark.parametrize("field", ["collection_date", "country", "latitude", "longitude"])
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        # values are already normalised, so shared ones are kept as they are, missing-value terms too
+        (["2021-01-01"], "2021-01-01"),
+        (["not applicable"], "not applicable"),
+        (["missing: third party data", "missing: third party data"], "missing: third party data"),
+        (["2021-01-01", "2021-01-01"], "2021-01-01"),
+        (["2021-01-01", "2022-01-01"], "not applicable"),
+        (["2021-01-01", "not provided"], "not applicable"),
+    ],
+)
+def test_combine_ena_info_sample_values(field, values, expected):
+    ena_info = {f"ERR{i}": make_ena_metadata(**{field: value}) for i, value in enumerate(values)}
+    genome = make_genome(co_assembly=len(values) > 1, accessions=list(ena_info))
+    combine_ena_info({"MAG1": genome}, ena_info)
+    assert getattr(genome.ena, field) == expected
+
+
 def _offline_ena_uploader(tmp_path, monkeypatch):
     """GenomeUpload whose ENA queries return one public run with its study and sample."""
     answers = {

@@ -484,7 +484,9 @@ DATE_FORMATS = [
     "%d-%B-%Y",      # 21-September-2015
 ]
 
-MISSING_LOCATION_DATA =  [
+# INSDC missing-value terms that ENA's checklists accept for collection date, latitude,
+# longitude and country (https://ena-docs.readthedocs.io/en/latest/submit/samples/missing-values.html)
+ENA_MISSING_VALUES = [
     "not applicable",
     "not collected",
     "not provided",
@@ -497,21 +499,13 @@ MISSING_LOCATION_DATA =  [
     "missing: data agreement established pre-2023",
     "missing: endangered species",
     "missing: human-identifiable",
-    "missing"
+    "missing",
 ]
 
-MISSING_COLLECTION_DATE = [
-    "not applicable",
-    "not collected",
-    "not provided",
-    "restricted access",
-    "missing: control sample",
-    "missing: sample group",
-    "missing: synthetic construct",
-    "missing: lab stock",
-    "missing: third party data",
-    "missing: data agreement established pre-2023",
-    "missing: endangered species",
-    "missing: human-identifiable",
-    "missing"
-]
+# missing-value spellings found in samples that ENA doesn't accept (compared in lowercase)
+NOT_ACCEPTED_MISSING_VALUES = ["", "not available", "na"]
+
+# replaces a missing or unusable value: private data belongs to the submitter, who can
+# provide the metadata, while public data may belong to someone else
+MISSING_VALUE_PRIVATE = "not provided"
+MISSING_VALUE_PUBLIC = "missing: third party data"

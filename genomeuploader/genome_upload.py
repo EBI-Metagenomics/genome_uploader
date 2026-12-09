@@ -17,6 +17,7 @@
 import importlib.metadata
 import json
 import logging
+import math
 import xml.dom.minidom as minidom
 import xml.etree.ElementTree as et
 from datetime import datetime as dt
@@ -40,8 +41,10 @@ from genomeuploader.constants import (
     MAG_CHECKLIST_TYPE,
     MAG_MANDATORY_FIELDS,
     METAGENOMES,
-    MISSING_LOCATION_DATA,
-    MISSING_COLLECTION_DATE,
+    ENA_MISSING_VALUES,
+    MISSING_VALUE_PRIVATE,
+    MISSING_VALUE_PUBLIC,
+    NOT_ACCEPTED_MISSING_VALUES,
     GENOME_NAME_FIELD,
     CHROMOSOME_LEVEL_FIELD,
     CO_ASSEMBLY_FIELD,
@@ -107,14 +110,32 @@ def parse_bool_column(metadata: pd.DataFrame, column: str) -> pd.Series:
     return values.isin(TRUE_VALUES)
 
 
-def normalise_country(value: str, allowed: frozenset) -> str:
+def normalise_missing_value(value: str, missing_value: str) -> Optional[str]:
+    """
+    Returns the missing-value term to register for a missing value, or None if value is not one.
+    Terms ENA accepts are kept (in lowercase, as ENA's checklists spell them);
+    spellings ENA doesn't accept (NOT_ACCEPTED_MISSING_VALUES) become missing_value.
+    Args:
+        value (str): Value from the source sample.
+        missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
+    """
+    value = value.strip().lower()
+    if value in ENA_MISSING_VALUES:
+        return value
+    if value in NOT_ACCEPTED_MISSING_VALUES:
+        return missing_value
+    return None
+
+
+def normalise_country(value: str, allowed: frozenset, missing_value: str) -> str:
     """
     Returns the checklist country for a sample's country value.
     Drops a ':region' suffix (e.g. 'Norway:Bodo' -> 'Norway'). Values
-    the checklist doesn't accept become 'missing: third party data'.
+    the checklist doesn't accept become missing_value.
     Args:
         value (str): Country value from the source sample.
         allowed (frozenset): Country values the ENA checklist accepts.
+        missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
     Returns:
         str: A value from allowed.
     """
@@ -124,58 +145,66 @@ def normalise_country(value: str, allowed: frozenset) -> str:
     country = value.split(":")[0].strip()
     if country in allowed:
         return country
-    return "missing: third party data"
+    logger.warning(f"Country '{value}' is not in the ENA checklist, '{missing_value}' is used instead.")
+    return missing_value
 
 
-def reformat_collection_date(date: str) -> Optional[str]:
+def normalise_coordinate(value: str, missing_value: str) -> str:
     """
-    Converts a collection date in one of DATE_FORMATS to YYYY-MM-DD.
-    Returns None if no format matches.
+    Returns a latitude or longitude with exactly GEOGRAPHY_DIGIT_COORDS decimals,
+    a missing-value term (see normalise_missing_value), or missing_value if it is not a number.
     """
-    for format in DATE_FORMATS:
-        try:
-            new_date = dt.strptime(date, format)
-            return new_date.strftime("%Y-%m-%d")
-        except ValueError:
-            continue
-    return None
+    missing = normalise_missing_value(value, missing_value)
+    if missing:
+        return missing
+    try:
+        coordinate = float(value)
+    except ValueError:
+        coordinate = None
+    # float() also reads 'nan' and 'inf', which ENA doesn't accept
+    if coordinate is None or not math.isfinite(coordinate):
+        logger.warning(f"Coordinate '{value}' is not a number, '{missing_value}' is used instead.")
+        return missing_value
+    return "{:.{}f}".format(round(coordinate, GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
 
 
-def get_collection_date(collection_date: str) -> str:
+def get_collection_date(collection_date: str, missing_value: str) -> str:
     """
-    Returns a sample's collection date in a form ENA's checklists accept.
-    Raises:
-        ValueError: If the date is neither valid, a missing-value term, nor in one of DATE_FORMATS.
+    Returns a sample's collection date in a form ENA's checklists accept: the date as is
+    if ENA accepts it, a missing-value term (see normalise_missing_value), the date
+    converted from one of DATE_FORMATS, or missing_value if it is none of these.
+    Args:
+        collection_date (str): Collection date from the source sample.
+        missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
     """
-    # check if given collection date respects the required ENA format
     if COLLECTION_DATE_REGEX.match(collection_date):
         return collection_date
-    elif collection_date.lower() in MISSING_COLLECTION_DATE:
-        return collection_date.lower()
-    elif collection_date == "" or collection_date.lower() in ["not available", "na"]:
-        return "missing: third party data"
-    else:
-        # try to reformat the date
-        new_collection_date = reformat_collection_date(collection_date)
-        if not new_collection_date:
-            raise ValueError(f"Collection date {collection_date} could not be parsed.")
-        return new_collection_date
+    missing = normalise_missing_value(collection_date, missing_value)
+    if missing:
+        return missing
+    for date_format in DATE_FORMATS:
+        try:
+            return dt.strptime(collection_date, date_format).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    logger.warning(f"Collection date '{collection_date}' could not be parsed, '{missing_value}' is used instead.")
+    return missing_value
 
 
-def get_location_metadata(sample_info: Optional[dict], checklist: str) -> Optional[dict]:
+def get_location_metadata(sample_info: Optional[dict], checklist: str, missing_value: str) -> Optional[dict]:
     """
     Returns a sample's latitude, longitude and country in a form ENA's checklists accept.
+    Missing or unusable values become missing_value.
     Args:
         sample_info (dict): Sample metadata from ENA; None if the sample wasn't found.
         checklist (str): Checklist of the genome samples, whose allowed countries are used.
+        missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
     Returns:
         dict: latitude, longitude and country; None if sample_info is None.
-    Raises:
-        ValueError: If latitude or longitude is neither a number nor a missing-value term.
     """
-    latitude = "missing: third party data"
-    longitude = "missing: third party data"
-    country = "missing: third party data"
+    latitude = missing_value
+    longitude = missing_value
+    country = missing_value
 
     try:
         latitude = sample_info["latitude"]
@@ -205,48 +234,20 @@ def get_location_metadata(sample_info: Optional[dict], checklist: str) -> Option
         # if the dictionary is empty, the sample wasn't found in the private/public api
         return None
 
-    if latitude not in MISSING_LOCATION_DATA:
-        try:
-            latitude = "{:.{}f}".format(round(float(latitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
-        except ValueError:
-            raise ValueError(f"Latitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
-
-    if longitude not in MISSING_LOCATION_DATA:
-        try:
-            longitude = "{:.{}f}".format(
-                round(float(longitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS
-            )
-        except ValueError:
-            raise ValueError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
-
-    country = normalise_country(country, get_checklist_countries(checklist))
-
-    metadata_dict = {
-        "latitude": latitude,
-        "longitude": longitude,
-        "country": country
+    return {
+        "latitude": normalise_coordinate(latitude, missing_value),
+        "longitude": normalise_coordinate(longitude, missing_value),
+        "country": normalise_country(country, get_checklist_countries(checklist), missing_value),
     }
-    return metadata_dict
-
-
-def multiple_element_set(metadata_list: list) -> bool:
-    """
-    Checks if a list contains more than one unique element.
-    Args:
-        metadata_list (list): List of metadata values.
-    Returns:
-        bool: True if more than one unique element exists, else False.
-    """
-    return len(set(metadata_list)) > 1
 
 
 def combine_ena_info(genomes: dict[str, Genome], ena_info: dict[str, EnaMetadata]):
     """
     Merges the ENA metadata of each genome's runs/assemblies into genome.ena.
-    For co-assemblies, location and collection date are applied to the newly
-    registered sample only if they match in all samples used to generate the
-    co-assembly; otherwise they are marked as 'not provided' or 'not applicable'.
-    Sequencing methods, sample accessions and run accessions are kept once each, sorted.
+    The values are already normalised (see get_sample_metadata), so they are only combined:
+    collection date and location are kept if all runs/assemblies share them, and are
+    'not applicable' otherwise. Sequencing methods, sample accessions and run accessions
+    are kept once each, sorted.
     Args:
         genomes (dict[str, Genome]): Genomes by alias.
         ena_info (dict[str, EnaMetadata]): ENA metadata by run/assembly accession.
@@ -258,28 +259,10 @@ def combine_ena_info(genomes: dict[str, Genome], ena_info: dict[str, EnaMetadata
         sources = [ena_info[accession] for accession in genome.accessions]
         first = sources[0]   # either first run in the list or runs or first (and only) assembly
 
-        if genome.co_assembly:
-            collection_date = first.collection_date
-            if multiple_element_set([source.collection_date for source in sources]):
-                collection_date = "not provided"
-            if collection_date.lower() in ["not available", "na"]:
-                collection_date = "missing: third party data"
-
-            country = first.country
-            if multiple_element_set([source.country for source in sources]):
-                country = "not applicable"
-
-            latitude = first.latitude
-            if multiple_element_set([source.latitude for source in sources]) or latitude in MISSING_LOCATION_DATA:
-                latitude = "not applicable"
-            longitude = first.longitude
-            if multiple_element_set([source.longitude for source in sources]) or longitude in MISSING_LOCATION_DATA:
-                longitude = "not applicable"
-        else:
-            collection_date = first.collection_date
-            if collection_date.lower() in ["not applicable", "not available", "na"]:
-                collection_date = "not provided"
-            country, latitude, longitude = first.country, first.latitude, first.longitude
+        shared = {}
+        for field in ("collection_date", "country", "latitude", "longitude"):
+            values = [getattr(source, field) for source in sources]
+            shared[field] = "not applicable" if len(set(values)) > 1 else values[0]
 
         genome.ena = EnaMetadata(
             study=first.study,
@@ -287,26 +270,8 @@ def combine_ena_info(genomes: dict[str, Genome], ena_info: dict[str, EnaMetadata
             sample_accessions=sorted({value for source in sources for value in source.sample_accessions}),
             sequencing_methods=sorted({value for source in sources for value in source.sequencing_methods}),
             run_accessions=sorted({value for source in sources for value in source.run_accessions}),
-            collection_date=collection_date,
-            country=country,
-            latitude=latitude,
-            longitude=longitude,
+            **shared,
         )
-
-
-def save_accessions(alias_accession_dict: dict, accessions_file: Path):
-    """
-    Saves alias-accession mappings to a file.
-    Args:
-        alias_accession_dict (dict): Mapping of alias to accession.
-        accessions_file (Path): Output file path.
-    Returns:
-        None
-    """
-    with open(accessions_file, 'w') as f:
-        f.write('alias\tsample\n')
-        for elem in alias_accession_dict:
-            f.write(f"{elem}\t{alias_accession_dict[elem]}\n")
 
 
 def _apply_retry_suffix(base: Path) -> Path:
@@ -382,6 +347,8 @@ class GenomeUpload:
         self.genome_type = "bins" if args["bins"] else "MAGs"
         self.live = args["live"]
         self.private = args["private"]
+        # replaces missing or unusable sample metadata
+        self.missing_value = MISSING_VALUE_PRIVATE if self.private else MISSING_VALUE_PUBLIC
 
         self.tpa = args["tpa"]
         self.centre_name = args["centre_name"]
@@ -745,9 +712,9 @@ class GenomeUpload:
         ena_query = EnaQuery(sample_accession, "sample", privacy_status)
         sample_info = ena_query.build_query()
         checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
-        metadata_dict = get_location_metadata(sample_info, checklist)
+        metadata_dict = get_location_metadata(sample_info, checklist, self.missing_value)
         if metadata_dict:
-            metadata_dict["collection_date"] = get_collection_date(sample_info["collection_date"])
+            metadata_dict["collection_date"] = get_collection_date(sample_info["collection_date"], self.missing_value)
             return metadata_dict
         else:
             return None
@@ -1074,7 +1041,10 @@ class GenomeUpload:
         alias_accession_map = self.handle_genome_samples_registration(genomes)
 
         # Write all accessions at once
-        save_accessions(alias_accession_map, self.accessions_file)
+        with open(self.accessions_file, "w") as f:
+            f.write("alias\tsample\n")
+            for alias, accession in alias_accession_map.items():
+                f.write(f"{alias}\t{accession}\n")
 
         logger.info(f"Submitted sample XML files have been written to {self.upload_dir}")
 
