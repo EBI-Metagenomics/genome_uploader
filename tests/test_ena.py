@@ -1,10 +1,12 @@
 import json
+from urllib.parse import parse_qs
 
 import pytest
 import responses
 from requests.exceptions import ConnectionError, HTTPError
 
-from genomeuploader.ena import EnaQuery
+from genomeuploader.ena import EnaQuery, get_checklist_countries, parse_checklist_countries
+from genomeuploader.exceptions import EnaParseError
 
 
 def read_json(path):
@@ -50,6 +52,9 @@ def test_ena_run(public_run_data, private_run_data, public_run_json, private_run
     ena_run_private = EnaQuery(accession="ERR4918394", query_type="run", private=True)
     assert ena_run_public.build_query() == public_run_data
     assert ena_run_private.build_query() == private_run_data
+    # the platform must be requested explicitly, otherwise manifests get PLATFORM "None"
+    public_request_fields = parse_qs(responses.calls[0].request.body)["fields"][0].split(",")
+    assert "instrument_model" in public_request_fields
 
 
 @responses.activate
@@ -207,3 +212,34 @@ def test_ena_exceptions(monkeypatch):
             url="https://www.ebi.ac.uk/ena/submit/report/studies/ERPXYZ",
         )
     assert responses.assert_call_count("https://www.ebi.ac.uk/ena/submit/report/studies/ERPXYZ", 1)
+
+
+CHECKLIST_URL = "https://www.ebi.ac.uk/ena/browser/api/xml/ERC000050"
+
+
+def test_parse_checklist_countries(checklist_xml):
+    countries = parse_checklist_countries(checklist_xml)
+    assert {"Czechia", "Turkiye", "North Macedonia", "South Sudan", "Norway", "Baltic Sea"} <= countries
+    assert {"not provided", "missing: control sample", "missing: third party data"} <= countries
+    assert not {"Turkey", "Swaziland", "Macedonia"} & countries
+
+
+def test_parse_checklist_countries_without_country_field():
+    with pytest.raises(EnaParseError):
+        parse_checklist_countries("<CHECKLIST_SET><CHECKLIST><FIELD><LABEL>other</LABEL></FIELD></CHECKLIST></CHECKLIST_SET>")
+
+
+@responses.activate
+def test_get_checklist_countries_fetches_once_and_retries(checklist_xml, monkeypatch):
+    monkeypatch.setattr("genomeuploader.ena.sleep", lambda _: None)
+    get_checklist_countries.cache_clear()
+    responses.add(responses.GET, CHECKLIST_URL, body=ConnectionError("reset"))
+    responses.add(responses.GET, CHECKLIST_URL, body=checklist_xml)
+    try:
+        first = get_checklist_countries("ERC000050")
+        second = get_checklist_countries("ERC000050")
+    finally:
+        get_checklist_countries.cache_clear()
+    assert "Czechia" in first
+    assert second is first
+    assert len(responses.calls) == 2

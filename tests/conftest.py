@@ -85,7 +85,8 @@ def public_run_data():
     return {
         "run_accession": "ERR4918394",
         "sample_accession": "SAMEA7687881",
-        "secondary_study_accession": "ERP125469"
+        "secondary_study_accession": "ERP125469",
+        "instrument_model": "DNBSEQ-G400",
     }
 
 
@@ -95,7 +96,8 @@ def private_run_data():
     return {
         "run_accession": "ERR4918394",
         "sample_accession": "ERS5444411",
-        "secondary_study_accession": "ERP125469"
+        "secondary_study_accession": "ERP125469",
+        "instrument_model": "DNBSEQ-G400",
     }
 
 
@@ -147,3 +149,18 @@ def private_assembly_info_data():
         "sample_accession": "SRS1254557",
         "sampling_platform": 'ILLUMINA'
     }
+
+
+@pytest.fixture(scope="session")
+def checklist_xml():
+    return (Path(__file__).resolve().parent / "fixtures/responses/checklist_ERC000050.xml").read_bytes()
+
+
+@pytest.fixture(autouse=True)
+def offline_checklist_countries(monkeypatch, checklist_xml):
+    """Serves checklist countries from a saved ENA checklist instead of fetching it."""
+    from genomeuploader import genome_upload
+    from genomeuploader.ena import parse_checklist_countries
+
+    countries = parse_checklist_countries(checklist_xml)
+    monkeypatch.setattr(genome_upload, "get_checklist_countries", lambda checklist: countries)

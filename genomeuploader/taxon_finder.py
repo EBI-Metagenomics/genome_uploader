@@ -46,7 +46,7 @@ class TaxonFinder:
             logger.error(f"Request failed {url} with error {e}")
             return False
         res = response.json()
-        return res.get("scientificName", "")
+        return res["scientificName"]
 
     def query_scientific_name(self, scientific_name, search_rank=False):
         """
@@ -79,9 +79,9 @@ class TaxonFinder:
             else:
                 return False, ""
 
-        submittable = res.get("submittable", "").lower() == "true"
-        taxid = res.get("taxId", "")
-        rank = res.get("rank", "")
+        submittable = res["submittable"].lower() == "true"
+        taxid = res["taxId"]
+        rank = res["rank"]
 
         if search_rank:
             return submittable, taxid, rank

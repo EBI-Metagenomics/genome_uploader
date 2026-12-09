@@ -33,7 +33,6 @@ from genomeuploader.constants import (
     BIN_MANDATORY_FIELDS,
     COLLECTION_DATE_REGEX,
     DATE_FORMATS,
-    GEOGRAPHIC_LOCATIONS,
     GEOGRAPHY_DIGIT_COORDS,
     HQ,
     MAG_CHECKLIST,
@@ -53,7 +52,7 @@ from genomeuploader.constants import (
     RUN_ACCESSION_RE,
 )
 from genomeuploader import chromosome_file
-from genomeuploader.ena import EnaQuery
+from genomeuploader.ena import EnaQuery, get_checklist_countries
 from genomeuploader.ena_submit import EnaSubmit
 from genomeuploader.taxon_finder import TaxonFinder
 
@@ -122,6 +121,33 @@ def compute_mag_quality(completeness: float, contamination: float, rna_presence:
     return quality, completeness, contamination
 
 
+def normalise_country(value: str, allowed: frozenset) -> str:
+    """
+    Returns the checklist country for a sample's country value.
+    Drops a ':region' suffix (e.g. 'Norway:Bodo' -> 'Norway'). Values
+    the checklist doesn't accept become 'missing: third party data'.
+    Args:
+        value (str): Country value from the source sample.
+        allowed (frozenset): Country values the ENA checklist accepts.
+    Returns:
+        str: A value from allowed.
+    """
+    # checked before splitting: ENA's missing terms contain ':' as well
+    if value in allowed:
+        return value
+    country = value.split(":")[0].strip()
+    if country in allowed:
+        return country
+    return "missing: third party data"
+
+
+def unique_join(values: list) -> str:
+    """
+    Joins values with commas, keeping each value once in first-seen order.
+    """
+    return ",".join(dict.fromkeys(values))
+
+
 def multiple_element_set(metadata_list: list) -> bool:
     """
     Checks if a list contains more than one unique element.
@@ -178,10 +204,7 @@ def combine_ena_info(genome_info: dict, ena_dict: dict):
             genome_info[g]["study"] = study_list[0]
             genome_info[g]["description"] = description_list[0]
 
-            instrument = instrument_list[0]
-            if multiple_element_set(instrument_list):
-                instrument = ",".join(instrument_list)
-            genome_info[g]["sequencingMethod"] = instrument
+            genome_info[g]["sequencingMethod"] = unique_join(instrument_list)
 
             collection_date = collection_list[0]
             if multiple_element_set(collection_list):
@@ -211,13 +234,9 @@ def combine_ena_info(genome_info: dict, ena_dict: dict):
             except ValueError:
                 genome_info[g]["longitude"] = "not provided"
 
-            samples = samples_list[0]
-            if multiple_element_set(samples_list):
-                samples = ",".join(samples_list)
-            genome_info[g]["sample_accessions"] = samples
+            genome_info[g]["sample_accessions"] = unique_join(samples_list)
             if run_ref_list:
-                # dict.fromkeys() is a Python trick to remove duplicates while preserving order
-                genome_info[g]["run_ref"] = ",".join(dict.fromkeys(run_ref_list))
+                genome_info[g]["run_ref"] = unique_join(run_ref_list)
             else:
                 genome_info[g]["run_ref"] = None
         else:
@@ -731,7 +750,7 @@ class GenomeUpload:
             # trying other fields, as a different checklist might have 
             # been used, or metadata might be missing
             try:
-                country = sample_info["country"].split(":")[0]
+                country = sample_info["country"]
                 location = sample_info["location"]
                 if location:
                     if "N" in location:
@@ -755,7 +774,7 @@ class GenomeUpload:
             try:
                 latitude = "{:.{}f}".format(round(float(latitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
             except ValueError:
-                raise IOError("Latitude could not be parsed. Check metadata for run {}.".format(sample_info.get("sample_accession")))
+                raise IOError(f"Latitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
 
         if longitude not in MISSING_LOCATION_DATA:
             try:
@@ -763,10 +782,10 @@ class GenomeUpload:
                     round(float(longitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS
                 )
             except ValueError:
-                raise IOError("Longitude could not be parsed. Check metadata for run {}.".format(sample_info.get("sample_accession")))
+                raise IOError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
 
-        if country not in GEOGRAPHIC_LOCATIONS:
-            country = "missing: third party data"
+        checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
+        country = normalise_country(country, get_checklist_countries(checklist))
 
         metadata_dict = {
             "latitude": latitude,
@@ -843,24 +862,26 @@ class GenomeUpload:
                 for acc in genome_info[g]["accessions"]:
                     if acc in temp_dict:
                         continue
-                    if genome_info[g]["accessionType"] == "assembly":
-                        assembly_query = EnaQuery(acc, "assembly", self.private)
-                        general_info = assembly_query.build_query() or {}  # format {'analysis_accession': 'ERZ', 'study_accession': 'PRJ', 'sample_accession': 'SAMN', "sampling_platform": ".."}
-                        study_accession = general_info.get("study_accession")
+                    accession_type = genome_info[g]["accessionType"]
+                    general_info = EnaQuery(acc, accession_type, self.private).build_query()
+                    if not general_info:
+                        raise ValueError(f"No {accession_type} metadata found in ENA for {acc}.")
+                    if accession_type == "assembly":
+                        # format {'study_accession': 'PRJ', 'sample_accession': 'SAMN', 'sampling_platform': '..'}
+                        study_accession = general_info["study_accession"]
                         instrument_model = general_info["sampling_platform"]
-                        run_ref_query = EnaQuery(acc, "run_assembly", self.private)
-                        run_ref = run_ref_query.build_query()
-                    else:
-                        run_query = EnaQuery(acc, "run", self.private)
-                        general_info = run_query.build_query()
-                        study_accession = general_info.get("secondary_study_accession")
-                        instrument_model = general_info.get("instrument_model")
+                        run_ref = EnaQuery(acc, "run_assembly", self.private).build_query()
+                    elif accession_type == "run":
+                        study_accession = general_info["secondary_study_accession"]
+                        instrument_model = general_info["instrument_model"]
                         run_ref = acc
+                    else:
+                        raise ValueError(f"Unsupported accession type '{accession_type}' for {acc}: expected 'run' or 'assembly'.")
 
                     if study_accession not in study_descriptions:
                         study_descriptions[study_accession] = self.get_project_description(study_accession)
 
-                    sample_accession = general_info.get("sample_accession")
+                    sample_accession = general_info["sample_accession"]
                     metadata_dict = self.get_sample_metadata(sample_accession)
 
                     temp_dict[acc] = {
@@ -1075,7 +1096,7 @@ class GenomeUpload:
             fields.append(("TPA", "true"))
 
         files = [("FASTA", str(Path(genome_info["genome_path"]).resolve()))]
-        if genome_info.get(CHROMOSOME_LEVEL_FIELD):
+        if genome_info[CHROMOSOME_LEVEL_FIELD]:
             chromosome_list_path = chromosome_file.write_chromosome_list(
                 self.manifest_dir,
                 genome_info["alias"],
