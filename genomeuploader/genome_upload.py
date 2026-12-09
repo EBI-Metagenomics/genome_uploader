@@ -22,6 +22,7 @@ import xml.etree.ElementTree as et
 from datetime import datetime as dt
 from pathlib import Path
 from dataclasses import asdict
+from typing import Optional
 from xml.etree.ElementTree import Element
 
 import click
@@ -55,6 +56,7 @@ from genomeuploader.constants import (
 from genomeuploader import chromosome_file
 from genomeuploader.ena import EnaQuery, get_checklist_countries
 from genomeuploader.ena_submit import EnaSubmit
+from genomeuploader.exceptions import SampleRegistrationError
 from genomeuploader.genome import EnaMetadata, Genome
 from genomeuploader.taxon_finder import TaxonFinder
 
@@ -124,6 +126,108 @@ def normalise_country(value: str, allowed: frozenset) -> str:
     if country in allowed:
         return country
     return "missing: third party data"
+
+
+def reformat_collection_date(date: str) -> Optional[str]:
+    """
+    Converts a collection date in one of DATE_FORMATS to YYYY-MM-DD.
+    Returns None if no format matches.
+    """
+    for format in DATE_FORMATS:
+        try:
+            new_date = dt.strptime(date, format)
+            return new_date.strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def get_collection_date(collection_date: str) -> str:
+    """
+    Returns a sample's collection date in a form ENA's checklists accept.
+    Raises:
+        ValueError: If the date is neither valid, a missing-value term, nor in one of DATE_FORMATS.
+    """
+    # check if given collection date respects the required ENA format
+    if COLLECTION_DATE_REGEX.match(collection_date):
+        return collection_date
+    elif collection_date.lower() in MISSING_COLLECTION_DATE:
+        return collection_date.lower()
+    elif collection_date == "" or collection_date.lower() in ["not available", "na"]:
+        return "missing: third party data"
+    else:
+        # try to reformat the date
+        new_collection_date = reformat_collection_date(collection_date)
+        if not new_collection_date:
+            raise ValueError(f"Collection date {collection_date} could not be parsed.")
+        return new_collection_date
+
+
+def get_location_metadata(sample_info: Optional[dict], checklist: str) -> Optional[dict]:
+    """
+    Returns a sample's latitude, longitude and country in a form ENA's checklists accept.
+    Args:
+        sample_info (dict): Sample metadata from ENA; None if the sample wasn't found.
+        checklist (str): Checklist of the genome samples, whose allowed countries are used.
+    Returns:
+        dict: latitude, longitude and country; None if sample_info is None.
+    Raises:
+        ValueError: If latitude or longitude is neither a number nor a missing-value term.
+    """
+    latitude = "missing: third party data"
+    longitude = "missing: third party data"
+    country = "missing: third party data"
+
+    try:
+        latitude = sample_info["latitude"]
+        longitude = sample_info["longitude"]
+        country = sample_info["country"]
+    except KeyError:
+        # trying other fields, as a different checklist might have 
+        # been used, or metadata might be missing
+        try:
+            country = sample_info["country"]
+            location = sample_info["location"]
+            if location:
+                if "N" in location:
+                    latitude = location.split("N")[0].strip()
+                    longitude = location.split("N")[1].strip()
+                elif "S" in location:
+                    latitude = "-" + location.split("S")[0].strip()
+                    longitude = location.split("S")[1].strip()
+
+                if "W" in longitude:
+                    longitude = "-" + longitude.split("W")[0].strip()
+                elif longitude.endswith("E"):
+                    longitude = longitude.split("E")[0].strip()
+        except KeyError:
+            pass
+    except TypeError:
+        # if the dictionary is empty, the sample wasn't found in the private/public api
+        return None
+
+    if latitude not in MISSING_LOCATION_DATA:
+        try:
+            latitude = "{:.{}f}".format(round(float(latitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
+        except ValueError:
+            raise ValueError(f"Latitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
+
+    if longitude not in MISSING_LOCATION_DATA:
+        try:
+            longitude = "{:.{}f}".format(
+                round(float(longitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS
+            )
+        except ValueError:
+            raise ValueError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
+
+    country = normalise_country(country, get_checklist_countries(checklist))
+
+    metadata_dict = {
+        "latitude": latitude,
+        "longitude": longitude,
+        "country": country
+    }
+    return metadata_dict
 
 
 def multiple_element_set(metadata_list: list) -> bool:
@@ -624,101 +728,18 @@ class GenomeUpload:
 
         return genomes
 
-    def reformat_collection_date(self, date):
-        for format in DATE_FORMATS:
-            try:
-                new_date = dt.strptime(date, format)
-                return new_date.strftime("%Y-%m-%d")
-            except ValueError:
-                continue
-        return None
-
-    def get_collection_date(self, collection_date):
-        # check if given collection date respects the required ENA format
-        if COLLECTION_DATE_REGEX.match(collection_date):
-            return collection_date
-        elif collection_date.lower() in MISSING_COLLECTION_DATE:
-            return collection_date.lower()
-        elif collection_date == "" or collection_date.lower() in ["not available", "na"]:
-            return "missing: third party data"
-        else:
-            # try to reformat the date
-            new_collection_date = self.reformat_collection_date(collection_date)
-            if not new_collection_date:
-                raise IOError(f"Collection date {collection_date} could not be parsed.")
-            return new_collection_date
-
-    def get_location_metadata(self, sample_info):
-        latitude = "missing: third party data"
-        longitude = "missing: third party data"
-        country = "missing: third party data"
-
-        try:
-            latitude = sample_info["latitude"]
-            longitude = sample_info["longitude"]
-            country = sample_info["country"]
-        except KeyError:
-            # trying other fields, as a different checklist might have 
-            # been used, or metadata might be missing
-            try:
-                country = sample_info["country"]
-                location = sample_info["location"]
-                if location:
-                    if "N" in location:
-                        latitude = location.split("N")[0].strip()
-                        longitude = location.split("N")[1].strip()
-                    elif "S" in location:
-                        latitude = "-" + location.split("S")[0].strip()
-                        longitude = location.split("S")[1].strip()
-
-                    if "W" in longitude:
-                        longitude = "-" + longitude.split("W")[0].strip()
-                    elif longitude.endswith("E"):
-                        longitude = longitude.split("E")[0].strip()
-            except KeyError as e:
-                pass
-        except TypeError:
-            # if the dictionary is empty, the sample wasn't found in the private/public api
-            return None
-
-        if latitude not in MISSING_LOCATION_DATA:
-            try:
-                latitude = "{:.{}f}".format(round(float(latitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
-            except ValueError:
-                raise IOError(f"Latitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
-
-        if longitude not in MISSING_LOCATION_DATA:
-            try:
-                longitude = "{:.{}f}".format(
-                    round(float(longitude), GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS
-                )
-            except ValueError:
-                raise IOError(f"Longitude could not be parsed. Check metadata for sample {sample_info['sample_accession']}.")
-
-        checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
-        country = normalise_country(country, get_checklist_countries(checklist))
-
-        metadata_dict = {
-            "latitude": latitude,
-            "longitude": longitude,
-            "country": country
-        }
-        return metadata_dict
-
-    def get_project_description(self, s):
-        ena_query = EnaQuery(s, "study", self.private)
-        study_info = ena_query.build_query()
-        project_description = study_info["study_description"]
-        if not project_description:
-            project_description = study_info["study_title"]
-        return project_description
+    def get_project_description(self, study_accession):
+        study_info = EnaQuery(study_accession, "study", self.private).build_query()
+        # ENA requires a title for every study, but not a description
+        return study_info["study_description"] or study_info["study_title"]
 
     def get_metadata_with_privacy(self, sample_accession, privacy_status):
         ena_query = EnaQuery(sample_accession, "sample", privacy_status)
         sample_info = ena_query.build_query()
-        metadata_dict = self.get_location_metadata(sample_info)
+        checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
+        metadata_dict = get_location_metadata(sample_info, checklist)
         if metadata_dict:
-            metadata_dict["collection_date"] = self.get_collection_date(sample_info["collection_date"])
+            metadata_dict["collection_date"] = get_collection_date(sample_info["collection_date"])
             return metadata_dict
         else:
             return None
@@ -745,7 +766,7 @@ class GenomeUpload:
         Returns:
             None
         Raises:
-            ValueError, IOError: If ENA queries fail or no study is found.
+            ValueError: If ENA queries fail, no study is found, or sample metadata can't be parsed.
         """
         logger.info("Retrieving project and run info from ENA (this might take a while)...")
 
@@ -764,7 +785,7 @@ class GenomeUpload:
                                 {acc: EnaMetadata(**info) for acc, info in json.loads(line).items()}
                             )
                 logger.info(f"Loaded {len(ena_info)} entries from backup {self.backup_file}")
-            except (json.decoder.JSONDecodeError, IOError, TypeError) as e:
+            except (json.decoder.JSONDecodeError, OSError, TypeError) as e:
                 # TypeError: the backup was written by an older version with different fields
                 logger.warning(f"Could not read backup file {self.backup_file}, fetching from ENA again: {e}")
                 ena_info = {}
@@ -918,12 +939,12 @@ class GenomeUpload:
                 alias_accession_map.update(new_alias_accession_map)
                 return alias_accession_map
 
-            raise Exception(
+            raise SampleRegistrationError(
                 "An error occurred during the registration step. "
                 f"Please, check {self.submission_receipt.name} file for details."
             )
 
-        raise Exception(
+        raise SampleRegistrationError(
             "Some genomes could not be submitted to ENA. "
             f"Please, check the errors above and {self.submission_receipt.name} file."
         )
@@ -1029,7 +1050,7 @@ class GenomeUpload:
         Returns:
             None
         Raises:
-            Exception: If registration fails for any genome.
+            SampleRegistrationError: If registration fails for any genome.
         """
         # Parse input metadata TSV files
         genomes = self.extract_genomes_info()

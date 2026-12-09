@@ -24,3 +24,7 @@ class NoDataException(EnaQueryError):
 
 class EnaQueueTimeoutError(Exception):
     pass
+
+
+class SampleRegistrationError(Exception):
+    """Some genome samples could not be registered in ENA."""

@@ -329,8 +329,16 @@ class EnaQuery:
         url = f"{self.private_url}/studies/xml/{self.accession}"
 
         def reformatter(xml_doc):
-            desc = xml_doc.getElementsByTagName("STUDY_DESCRIPTION")[0].firstChild.nodeValue
-            return {"study_accession": self.accession, "study_description": desc}
+            def text_of(tag):
+                # "" for a missing or empty element, as the portal API returns empty fields
+                nodes = xml_doc.getElementsByTagName(tag)
+                return nodes[0].firstChild.nodeValue if nodes and nodes[0].firstChild else ""
+
+            return {
+                "study_accession": self.accession,
+                "study_title": text_of("STUDY_TITLE"),
+                "study_description": text_of("STUDY_DESCRIPTION"),
+            }
 
         result = self._fetch_ena_data(url=url, mode="xml", reformatter=reformatter)
         logger.info(f"{self.accession} private study returned from ENA")
