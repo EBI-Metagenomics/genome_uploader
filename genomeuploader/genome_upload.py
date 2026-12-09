@@ -269,8 +269,12 @@ def combine_ena_info(genomes: dict[str, Genome], ena_info: dict[str, EnaMetadata
             if multiple_element_set([source.country for source in sources]):
                 country = "not applicable"
 
-            latitude = combine_coordinates([source.latitude for source in sources])
-            longitude = combine_coordinates([source.longitude for source in sources])
+            latitude = first.latitude
+            if multiple_element_set([source.latitude for source in sources]) or latitude in MISSING_LOCATION_DATA:
+                latitude = "not applicable"
+            longitude = first.longitude
+            if multiple_element_set([source.longitude for source in sources]) or longitude in MISSING_LOCATION_DATA:
+                longitude = "not applicable"
         else:
             collection_date = first.collection_date
             if collection_date.lower() in ["not applicable", "not available", "na"]:
@@ -288,19 +292,6 @@ def combine_ena_info(genomes: dict[str, Genome], ena_info: dict[str, EnaMetadata
             latitude=latitude,
             longitude=longitude,
         )
-
-
-def combine_coordinates(coordinates: list[str]) -> str:
-    """
-    Returns the co-assembly coordinate: the runs' shared value rounded to
-    GEOGRAPHY_DIGIT_COORDS digits, or 'not provided' if they differ or aren't numbers.
-    """
-    if multiple_element_set(coordinates):
-        return "not provided"
-    try:
-        return str(round(float(coordinates[0]), GEOGRAPHY_DIGIT_COORDS))
-    except ValueError:
-        return "not provided"
 
 
 def save_accessions(alias_accession_dict: dict, accessions_file: Path):
