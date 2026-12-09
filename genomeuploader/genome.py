@@ -88,6 +88,8 @@ class Genome:
         """
         if self.completeness is None or self.contamination is None:
             return None
-        if self.completeness >= 90 and self.contamination <= 5 and self.rrna_presence:
+        # rounded as written to the sample XML (format_percentage), so quality matches the shown scores
+        completeness, contamination = round(self.completeness, 2), round(self.contamination, 2)
+        if completeness >= 90 and contamination <= 5 and self.rrna_presence:
             return HQ
         return MQ

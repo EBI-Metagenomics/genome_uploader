@@ -813,6 +813,8 @@ class GenomeUpload:
                         run_accessions = [acc]
                     else:
                         raise ValueError(f"Unsupported accession type '{accession_type}' for {acc}: expected 'run' or 'assembly'.")
+                    if not instrument_model:
+                        raise ValueError(f"No sequencing platform found in ENA for {accession_type} {acc}.")
 
                     if study_accession not in study_descriptions:
                         study_descriptions[study_accession] = self.get_project_description(study_accession)
