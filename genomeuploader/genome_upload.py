@@ -545,6 +545,24 @@ class GenomeUpload:
                 f"Run accessions are not correctly formatted for the following genomes: {', '.join(mismatching_accessions.values)}"
             )
 
+        # a genome comes from runs or from one assembly: the metadata of mixed lists or of
+        # several assemblies would be taken from the first accession only
+        run_counts = accession_comparison["run_accession_count"]
+        assembly_counts = accession_comparison["assembly_accession_count"]
+        accession_errors = []
+        mixed_accessions = accession_comparison.loc[(run_counts > 0) & (assembly_counts > 0), "genome_name"]
+        if not mixed_accessions.empty:
+            accession_errors.append(
+                f"Run and assembly accessions can't be mixed for the following genomes: {', '.join(mixed_accessions.values)}"
+            )
+        several_assemblies = accession_comparison.loc[assembly_counts > 1, "genome_name"]
+        if not several_assemblies.empty:
+            accession_errors.append(
+                f"Only one assembly accession is allowed per genome for the following genomes: {', '.join(several_assemblies.values)}"
+            )
+        if accession_errors:
+            raise ValueError("\n".join(accession_errors))
+
         # check whether completeness and contamination are floats
         try:
             pd.to_numeric(metadata["completeness"])

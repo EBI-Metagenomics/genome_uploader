@@ -479,6 +479,26 @@ def test_validate_metadata_tsv_rejects_bad_accessions(tmp_path, accessions):
         uploader.validate_metadata_tsv()
 
 
+@pytest.mark.parametrize(
+    "accessions, co_assembly, message",
+    [
+        ("ERR6769700,ERZ6769700", "True", "Run and assembly accessions can't be mixed"),
+        ("ERZ6769700,ERR6769700,ERR6769701", "True", "Run and assembly accessions can't be mixed"),
+        ("ERZ6769700,ERZ6769701", "False", "Only one assembly accession is allowed per genome"),
+        ("ERZ6769700,ERZ6769701", "True", "Only one assembly accession is allowed per genome"),
+    ],
+)
+def test_validate_metadata_tsv_rejects_mixed_or_several_assemblies(tmp_path, accessions, co_assembly, message):
+    uploader = make_offline_uploader(tmp_path, accessions=accessions, co_assembly=co_assembly)
+    with pytest.raises(ValueError, match=f"^{message} for the following genomes: ERR6769700_bin.1$"):
+        uploader.validate_metadata_tsv()
+
+
+@pytest.mark.parametrize("co_assembly", ["True", "False"])
+def test_validate_metadata_tsv_accepts_one_assembly(tmp_path, co_assembly):
+    make_offline_uploader(tmp_path, accessions="ERZ6769700", co_assembly=co_assembly).validate_metadata_tsv()
+
+
 def test_validate_metadata_tsv_coassembly_discrepancy_message(tmp_path):
     uploader = make_offline_uploader(tmp_path, accessions="ERR6769700", co_assembly="True")
     with pytest.raises(ValueError, match="discrepancy.*co-assembly status: ERR6769700_bin.1$"):
