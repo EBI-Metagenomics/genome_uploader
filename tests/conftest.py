@@ -67,6 +67,7 @@ def private_sample_xml(test_file_dir):
 def public_study_data():
     return {
         "study_accession": "PRJEB41657",
+        "study_title": "HoloFood Salmon Trial A+B Gut Metagenome",
         "study_description": "Metagenomic raw reads, assemblies, and bins derived from HoloFood salmon gut samples from trial A and B. The samples in this project contributed to the salmon MAG catalogue (project: PRJEB55376 [ERP140265]).",
     }
 
@@ -76,6 +77,7 @@ def public_study_data():
 def private_study_data():
     return {
         "study_accession": "ERP125469",
+        "study_title": "HoloFood Salmon Trial A+B Gut Metagenome",
         "study_description": "Metagenomic raw reads, assemblies, and bins derived from HoloFood salmon gut samples from trial A and B. The samples in this project contributed to the salmon MAG catalogue (project: PRJEB55376 [ERP140265]).",
     }
 

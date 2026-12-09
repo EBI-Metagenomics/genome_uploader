@@ -1,11 +1,9 @@
-import json
 
 import pytest
 import responses
 
-from genomeuploader.ena import EnaQuery
-from genomeuploader.genome_upload import GenomeUpload
-from test_ena import read_json
+from genomeuploader.constants import BIN_CHECKLIST
+from genomeuploader.genome_upload import GenomeUpload, get_collection_date, get_location_metadata
 
 @pytest.fixture
 def genome_upload_public_instance(tmp_path):
@@ -90,9 +88,9 @@ def test_get_sample_metadata_private_submission_public_sample(monkeypatch, genom
         if privacy_status is False:
             return None
         else:
-            metadata_dict = genome_upload_private_instance.get_location_metadata(public_sample_data)
+            metadata_dict = get_location_metadata(public_sample_data, BIN_CHECKLIST)
             if metadata_dict:
-                metadata_dict["collection_date"] = genome_upload_private_instance.get_collection_date(public_sample_data["collection_date"])
+                metadata_dict["collection_date"] = get_collection_date(public_sample_data["collection_date"])
                 return metadata_dict
             else:
                 return None
@@ -119,9 +117,17 @@ def test_get_sample_metadata_private_submission_public_sample(monkeypatch, genom
         ("", "missing: third party data"),
     ],
 )
-def test_location_metadata_country(genome_upload_private_instance, value, expected):
+def test_location_metadata_country(value, expected):
     # private samples carry latitude and longitude, public ones carry location
     private_sample = {"sample_accession": "SAMEA1", "country": value, "latitude": "66.07", "longitude": "12.58"}
     public_sample = {"sample_accession": "SAMEA1", "country": value, "location": "66.07 N 12.58 E"}
-    assert genome_upload_private_instance.get_location_metadata(private_sample)["country"] == expected
-    assert genome_upload_private_instance.get_location_metadata(public_sample)["country"] == expected
+    assert get_location_metadata(private_sample, BIN_CHECKLIST)["country"] == expected
+    assert get_location_metadata(public_sample, BIN_CHECKLIST)["country"] == expected
+
+
+@pytest.mark.parametrize("coordinate", ["latitude", "longitude"])
+def test_location_metadata_unparsable_coordinate_raises_valueerror(coordinate):
+    sample = {"sample_accession": "SAMEA1", "country": "Norway", "latitude": "66.07", "longitude": "12.58"}
+    sample[coordinate] = "north-ish"
+    with pytest.raises(ValueError, match=f"{coordinate.capitalize()} could not be parsed. Check metadata for sample SAMEA1."):
+        get_location_metadata(sample, BIN_CHECKLIST)
