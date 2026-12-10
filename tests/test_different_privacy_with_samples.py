@@ -170,8 +170,6 @@ def test_normalise_country_uses_only_checklist_values(value, expected):
         ("Restricted Access", "restricted access"),
         ("", MISSING),
         ("not available", MISSING),
-        ("north-ish", MISSING),
-        ("nan", MISSING),
     ],
 )
 def test_location_metadata_coordinates(value, expected, missing_value):
@@ -179,3 +177,22 @@ def test_location_metadata_coordinates(value, expected, missing_value):
     sample = {"sample_accession": "SAMEA1", "country": "Norway", "latitude": value, "longitude": value}
     metadata = get_location_metadata(sample, BIN_CHECKLIST, missing_value)
     assert metadata["latitude"] == metadata["longitude"] == expected
+
+
+# a given value that can't be read must not be dropped silently
+@pytest.mark.parametrize("value", ["north-ish", "66.07N", "nan"])
+def test_location_metadata_unparsable_coordinate_raises(value):
+    sample = {"sample_accession": "SAMEA1", "country": "Norway", "latitude": value, "longitude": "12.58"}
+    with pytest.raises(ValueError, match=f"Coordinate '{value}' could not be parsed."):
+        get_location_metadata(sample, BIN_CHECKLIST, MISSING_VALUE_PRIVATE)
+
+
+@responses.activate
+def test_unparsable_sample_metadata_names_the_sample(genome_upload_public_instance):
+    responses.add(
+        responses.POST,
+        "https://www.ebi.ac.uk/ena/portal/api/search",
+        json=[{"sample_accession": "SAMEA1", "collection_date": "2019/06/11 10:00", "country": "Norway", "location": "66.07 N 12.58 E"}],
+    )
+    with pytest.raises(ValueError, match="Collection date '2019/06/11 10:00' could not be parsed. Check metadata for sample SAMEA1."):
+        genome_upload_public_instance.get_metadata_with_privacy("SAMEA1", privacy_status=False)

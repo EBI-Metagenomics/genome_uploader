@@ -503,7 +503,7 @@ ENA_MISSING_VALUES = [
 ]
 
 # missing-value spellings found in samples that ENA doesn't accept (compared in lowercase)
-NOT_ACCEPTED_MISSING_VALUES = ["", "not available", "na"]
+NOT_ACCEPTED_MISSING_VALUES = ["", "not available", "na", "nan"]
 
 # replaces a missing or unusable value: private data belongs to the submitter, who can
 # provide the metadata, while public data may belong to someone else

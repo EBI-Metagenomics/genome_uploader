@@ -289,7 +289,7 @@ class Tests:
         assert ena.run_accessions == ["SRR12059190"]
 
     @staticmethod
-    def _manifest_test_setup(tmp_path, text_manifest=False, run_accessions=()):
+    def _manifest_test_setup(tmp_path, text_manifest=False, run_accessions=(), alias="MAG1"):
         args = {
             "bins": True,
             "live": False,
@@ -305,6 +305,7 @@ class Tests:
         }
         gu = GenomeUpload(args)
         genome = make_genome(
+            alias=alias,
             genome_coverage=10.0,
             assembly_software="megahit_v1.0.0",
             accession_type="assembly",
@@ -314,6 +315,12 @@ class Tests:
         genome.ena = make_ena_metadata(study="PRJEB000000", sequencing_methods=["ILLUMINA"], run_accessions=list(run_accessions))
         gu.generate_genome_manifest(genome, "ERS0000001")
         return gu
+
+    @pytest.mark.parametrize("text_manifest, extension", [(False, "json"), (True, "manifest")])
+    def test_manifest_file_is_named_after_genome_name(self, tmp_path, text_manifest, extension):
+        # with --test-suffix the alias differs from genome_name; scripts look for <genome_name>.<extension>
+        gu = self._manifest_test_setup(tmp_path, text_manifest=text_manifest, alias="MAG1_end-to-end-1")
+        assert [path.name for path in gu.manifest_dir.iterdir()] == [f"MAG1.{extension}"]
 
     def test_generate_genome_manifest_excludes_run_ref_when_missing(self, tmp_path):
         gu = self._manifest_test_setup(tmp_path)

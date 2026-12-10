@@ -152,7 +152,9 @@ def normalise_country(value: str, allowed: frozenset, missing_value: str) -> str
 def normalise_coordinate(value: str, missing_value: str) -> str:
     """
     Returns a latitude or longitude with exactly GEOGRAPHY_DIGIT_COORDS decimals,
-    a missing-value term (see normalise_missing_value), or missing_value if it is not a number.
+    or a missing-value term (see normalise_missing_value).
+    Raises:
+        ValueError: If the value is given but is not a number, so real metadata is not dropped.
     """
     missing = normalise_missing_value(value, missing_value)
     if missing:
@@ -163,19 +165,20 @@ def normalise_coordinate(value: str, missing_value: str) -> str:
         coordinate = None
     # float() also reads 'nan' and 'inf', which ENA doesn't accept
     if coordinate is None or not math.isfinite(coordinate):
-        logger.warning(f"Coordinate '{value}' is not a number, '{missing_value}' is used instead.")
-        return missing_value
+        raise ValueError(f"Coordinate '{value}' could not be parsed.")
     return "{:.{}f}".format(round(coordinate, GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
 
 
 def get_collection_date(collection_date: str, missing_value: str) -> str:
     """
     Returns a sample's collection date in a form ENA's checklists accept: the date as is
-    if ENA accepts it, a missing-value term (see normalise_missing_value), the date
-    converted from one of DATE_FORMATS, or missing_value if it is none of these.
+    if ENA accepts it, a missing-value term (see normalise_missing_value), or the date
+    converted from one of DATE_FORMATS.
     Args:
         collection_date (str): Collection date from the source sample.
         missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
+    Raises:
+        ValueError: If the date is given but has an unknown format, so real metadata is not dropped.
     """
     if COLLECTION_DATE_REGEX.match(collection_date):
         return collection_date
@@ -187,20 +190,21 @@ def get_collection_date(collection_date: str, missing_value: str) -> str:
             return dt.strptime(collection_date, date_format).strftime("%Y-%m-%d")
         except ValueError:
             continue
-    logger.warning(f"Collection date '{collection_date}' could not be parsed, '{missing_value}' is used instead.")
-    return missing_value
+    raise ValueError(f"Collection date '{collection_date}' could not be parsed.")
 
 
 def get_location_metadata(sample_info: Optional[dict], checklist: str, missing_value: str) -> Optional[dict]:
     """
     Returns a sample's latitude, longitude and country in a form ENA's checklists accept.
-    Missing or unusable values become missing_value.
+    Missing values and countries not in the checklist become missing_value.
     Args:
         sample_info (dict): Sample metadata from ENA; None if the sample wasn't found.
         checklist (str): Checklist of the genome samples, whose allowed countries are used.
         missing_value (str): MISSING_VALUE_PRIVATE or MISSING_VALUE_PUBLIC.
     Returns:
         dict: latitude, longitude and country; None if sample_info is None.
+    Raises:
+        ValueError: If latitude or longitude is given but is not a number.
     """
     latitude = missing_value
     longitude = missing_value
@@ -712,12 +716,15 @@ class GenomeUpload:
         ena_query = EnaQuery(sample_accession, "sample", privacy_status)
         sample_info = ena_query.build_query()
         checklist = BIN_CHECKLIST if self.genome_type == "bins" else MAG_CHECKLIST
-        metadata_dict = get_location_metadata(sample_info, checklist, self.missing_value)
-        if metadata_dict:
-            metadata_dict["collection_date"] = get_collection_date(sample_info["collection_date"], self.missing_value)
-            return metadata_dict
-        else:
-            return None
+        # fetched (and cached) before the try, so a failed download isn't blamed on the sample
+        get_checklist_countries(checklist)
+        try:
+            metadata_dict = get_location_metadata(sample_info, checklist, self.missing_value)
+            if metadata_dict:
+                metadata_dict["collection_date"] = get_collection_date(sample_info["collection_date"], self.missing_value)
+        except ValueError as e:
+            raise ValueError(f"{e} Check metadata for sample {sample_accession}.") from e
+        return metadata_dict
 
     def get_sample_metadata(self, sample_accession):
         metadata_dict = self.get_metadata_with_privacy(sample_accession, self.private)
@@ -980,42 +987,42 @@ class GenomeUpload:
             files.append(("CHROMOSOME_LIST", str(chromosome_list_path.resolve())))
 
         if self.text_manifest:
-            self.write_text_manifest(genome.alias, fields, files)
+            self.write_text_manifest(genome, fields, files)
         else:
-            self.write_json_manifest(genome.alias, fields, files)
+            self.write_json_manifest(genome, fields, files)
 
-    def write_json_manifest(self, alias: str, fields: list, files: list):
+    def write_json_manifest(self, genome: Genome, fields: list, files: list):
         """
-        Writes a webin-cli JSON manifest (<alias>.json) for a genome.
+        Writes a webin-cli JSON manifest (<genome_name>.json) for a genome.
         Args:
-            alias (str): Genome alias.
+            genome (Genome): The genome; its file is named after genome_name, without the test suffix.
             fields (list): (FIELD, value) pairs of manifest fields.
             files (list): (FILE_TYPE, path) pairs of files referenced by the manifest.
         Returns:
             None
         """
-        manifest_path = self.manifest_dir / f"{alias}.json"
+        manifest_path = self.manifest_dir / f"{genome.genome_name}.json"
         # all fields should be lowercase
         manifest = {k.lower(): v for k, v in fields}
         # files are keyed by lowercase file type, e.g. "fasta": {"value": "<path>"}
         manifest.update({file_type.lower(): {"value": file_name} for file_type, file_name in files})
-        logger.info(f"Writing manifest file (.json) for {alias}.")
+        logger.info(f"Writing manifest file (.json) for {genome.alias}.")
         with manifest_path.open("w") as outfile:
             json.dump(manifest, outfile, indent=2)
             outfile.write("\n")
 
-    def write_text_manifest(self, alias: str, fields: list, files: list):
+    def write_text_manifest(self, genome: Genome, fields: list, files: list):
         """
-        Writes a tab-separated webin-cli manifest (<alias>.manifest) for a genome.
+        Writes a tab-separated webin-cli manifest (<genome_name>.manifest) for a genome.
         Args:
-            alias (str): Genome alias.
+            genome (Genome): The genome; its file is named after genome_name, without the test suffix.
             fields (list): (FIELD, value) pairs of manifest fields.
             files (list): (FILE_TYPE, path) pairs of files referenced by the manifest.
         Returns:
             None
         """
-        manifest_path = self.manifest_dir / f"{alias}.manifest"
-        logger.info(f"Writing manifest file (.manifest) for {alias}.")
+        manifest_path = self.manifest_dir / f"{genome.genome_name}.manifest"
+        logger.info(f"Writing manifest file (.manifest) for {genome.alias}.")
         with manifest_path.open("w") as outfile:
             for k, v in fields + files:
                 outfile.write(f"{k}\t{v}\n")

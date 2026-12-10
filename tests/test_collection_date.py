@@ -21,11 +21,13 @@ def test_get_collection_date_reformat(input_date, expected):
 
 
 @pytest.mark.parametrize("missing_value", [MISSING_VALUE_PRIVATE, MISSING_VALUE_PUBLIC])
-@pytest.mark.parametrize("input_date", [
-    # missing values ENA doesn't accept
-    "", "not available", "NA",
-    # values that are not dates
-    "not a date", "13-13-2021", "2021-13-13", "yesterday",
-])
-def test_get_collection_date_replaces_unaccepted_values(input_date, missing_value):
+@pytest.mark.parametrize("input_date", ["", "not available", "NA"])
+def test_get_collection_date_replaces_unaccepted_missing_values(input_date, missing_value):
     assert get_collection_date(input_date, missing_value) == missing_value
+
+
+# a given value that can't be read must not be dropped silently
+@pytest.mark.parametrize("input_date", ["not a date", "13-13-2021", "2021-13-13", "yesterday", "2019/06/11 10:00"])
+def test_get_collection_date_unparsable_raises(input_date):
+    with pytest.raises(ValueError, match="could not be parsed"):
+        get_collection_date(input_date, MISSING_VALUE_PUBLIC)

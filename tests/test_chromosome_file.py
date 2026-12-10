@@ -139,13 +139,13 @@ class Tests:
         genome_info[alias].ena = make_ena_metadata(run_accessions=["ERR6769700"])
         gu.generate_genome_manifest(genome_info[alias], "ERS0000001")
 
-        manifest = json.loads((gu.manifest_dir / f"{alias}.json").read_text())
+        manifest = json.loads((gu.manifest_dir / f"{genome_info[alias].genome_name}.json").read_text())
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt.gz"
 
         assert chromosome_list_path.exists()
         assert manifest["chromosome_list"] == {"value": str(chromosome_list_path.resolve())}
         # text manifest is opt-in
-        assert not (gu.manifest_dir / f"{alias}.manifest").exists()
+        assert not (gu.manifest_dir / f"{genome_info[alias].genome_name}.manifest").exists()
         assert gzip.open(chromosome_list_path, "rt").read() == "contig1\t1\tcircular-chromosome\n"
 
     def test_genome_with_multiple_chromosome_records_writes_all_lines(self, tmp_path):
