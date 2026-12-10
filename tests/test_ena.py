@@ -175,7 +175,7 @@ def test_ena_exceptions(monkeypatch):
         "dataPortal": "ena",
         "result": "study",
         "query": "secondary_study_accession=ERP125469",
-        "fields": "study_accession,study_description",
+        "fields": "study_accession,study_title,study_description",
     }
 
     responses.add(
@@ -243,3 +243,45 @@ def test_get_checklist_countries_fetches_once_and_retries(checklist_xml, monkeyp
     assert "Czechia" in first
     assert second is first
     assert len(responses.calls) == 2
+
+
+@responses.activate
+def test_ena_private_study_without_description():
+    responses.add(
+        responses.GET,
+        "https://www.ebi.ac.uk/ena/submit/report/studies/xml/ERP125469",
+        body="<STUDY_SET><STUDY><DESCRIPTOR><STUDY_TITLE>Title</STUDY_TITLE><STUDY_DESCRIPTION/></DESCRIPTOR></STUDY></STUDY_SET>",
+        content_type="application/xml",
+    )
+    study = EnaQuery(accession="ERP125469", query_type="study", private=True).build_query()
+    assert study == {"study_accession": "ERP125469", "study_title": "Title", "study_description": ""}
+
+
+ASSEMBLY_ACCESSION = "ERZ0000001"
+
+
+@responses.activate
+def test_private_assembly_without_refs_falls_back_to_public():
+    responses.add(
+        responses.GET,
+        f"https://www.ebi.ac.uk/ena/submit/report/analyses/xml/{ASSEMBLY_ACCESSION}",
+        body="<ANALYSIS_SET><ANALYSIS/></ANALYSIS_SET>",
+        content_type="application/xml",
+    )
+    public = {"study_accession": "PRJEB1", "sample_accession": "SAMEA1", "sampling_platform": "ILLUMINA"}
+    responses.add(responses.POST, "https://www.ebi.ac.uk/ena/portal/api/search", json=[public])
+
+    assert EnaQuery(accession=ASSEMBLY_ACCESSION, query_type="assembly", private=True).build_query() == public
+
+
+@responses.activate
+def test_private_study_without_study_element_falls_back_to_public(public_study_json, public_study_data):
+    responses.add(
+        responses.GET,
+        "https://www.ebi.ac.uk/ena/submit/report/studies/xml/ERP125469",
+        body="<STUDY_SET/>",
+        content_type="application/xml",
+    )
+    responses.add(responses.POST, "https://www.ebi.ac.uk/ena/portal/api/search", json=read_json(public_study_json))
+
+    assert EnaQuery(accession="ERP125469", query_type="study", private=True).build_query() == public_study_data

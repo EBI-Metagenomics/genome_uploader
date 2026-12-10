@@ -5,7 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from genomeuploader.genome_upload import *  # noqa: F401,F403 - GenomeUpload, compute_manifests
+from genomeuploader.genome_upload import *  # noqa: F401,F403 - GenomeUpload
+from factories import make_ena_metadata
 from genomeuploader.chromosome_file import ChromosomeRecord, get_fasta_contig_ids
 from genomeuploader.constants import MAG_MANDATORY_FIELDS
 
@@ -125,8 +126,8 @@ class Tests:
         genome_info = gu.extract_genomes_info()
         alias = next(iter(genome_info))
 
-        assert genome_info[alias]["chromosome_level"] is True
-        records = genome_info[alias]["chromosome_records"]
+        assert genome_info[alias].chromosome_level is True
+        records = genome_info[alias].chromosome_records
         assert len(records) == 1
         assert records[0].contig_name == "contig1"
         assert records[0].chromosome_name == "1"
@@ -135,20 +136,16 @@ class Tests:
         assert records[0].chromosome_location == ""
 
         # don't call API again, force assign info for the next step
-        genome_info[alias]["run_ref"] = "ERR6769700"
-        genome_info[alias]["study"] = "ERP000000"
-        genome_info[alias]["sequencingMethod"] = "ILLUMINA"
+        genome_info[alias].ena = make_ena_metadata(run_accessions=["ERR6769700"])
+        gu.generate_genome_manifest(genome_info[alias], "ERS0000001")
 
-        manifest_info = compute_manifests(genome_info)[alias]
-        gu.generate_genome_manifest(manifest_info, {alias: "ERS0000001"})
-
-        manifest = json.loads((gu.manifest_dir / f"{alias}.json").read_text())
+        manifest = json.loads((gu.manifest_dir / f"{genome_info[alias].genome_name}.json").read_text())
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt.gz"
 
         assert chromosome_list_path.exists()
         assert manifest["chromosome_list"] == {"value": str(chromosome_list_path.resolve())}
         # text manifest is opt-in
-        assert not (gu.manifest_dir / f"{alias}.manifest").exists()
+        assert not (gu.manifest_dir / f"{genome_info[alias].genome_name}.manifest").exists()
         assert gzip.open(chromosome_list_path, "rt").read() == "contig1\t1\tcircular-chromosome\n"
 
     def test_genome_with_multiple_chromosome_records_writes_all_lines(self, tmp_path):
@@ -168,15 +165,11 @@ class Tests:
         genome_info = gu.extract_genomes_info()
         alias = next(iter(genome_info))
 
-        assert genome_info[alias]["chromosome_level"] is True
-        assert len(genome_info[alias]["chromosome_records"]) == 2
+        assert genome_info[alias].chromosome_level is True
+        assert len(genome_info[alias].chromosome_records) == 2
 
-        genome_info[alias]["run_ref"] = "ERR6769700"
-        genome_info[alias]["study"] = "ERP000000"
-        genome_info[alias]["sequencingMethod"] = "ILLUMINA"
-
-        manifest_info = compute_manifests(genome_info)[alias]
-        gu.generate_genome_manifest(manifest_info, {alias: "ERS0000001"})
+        genome_info[alias].ena = make_ena_metadata(run_accessions=["ERR6769700"])
+        gu.generate_genome_manifest(genome_info[alias], "ERS0000001")
 
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt.gz"
         assert gzip.open(chromosome_list_path, "rt").read() == "chr1\t1\tcircular-chromosome\nchr2\t2\tlinear-plasmid\n"
@@ -190,8 +183,8 @@ class Tests:
         genome_info = gu.extract_genomes_info()
         alias = next(iter(genome_info))
 
-        assert genome_info[alias]["chromosome_level"] is False
-        assert genome_info[alias]["chromosome_records"] == []
+        assert genome_info[alias].chromosome_level is False
+        assert genome_info[alias].chromosome_records == []
 
     def test_genome_not_listed_in_chromosome_info_defaults_to_false(self, tmp_path):
         genome_path = _write_fasta_gz(tmp_path / "bin.fa.gz", ["contig1"])
@@ -208,9 +201,9 @@ class Tests:
         genome_info = gu.extract_genomes_info()
 
         # MAG2 isn't listed in the chromosome info file, so it's submitted normally
-        mag2_alias = next(alias for alias in genome_info if genome_info[alias]["genome_name"] == "MAG2")
-        assert genome_info[mag2_alias]["chromosome_level"] is False
-        assert genome_info[mag2_alias]["chromosome_records"] == []
+        mag2_alias = next(alias for alias in genome_info if genome_info[alias].genome_name == "MAG2")
+        assert genome_info[mag2_alias].chromosome_level is False
+        assert genome_info[mag2_alias].chromosome_records == []
 
     def test_chromosome_info_genome_name_not_in_genome_info_raises(self, tmp_path):
         genome_path = _write_fasta_gz(tmp_path / "bin.fa.gz", ["contig1"])
@@ -277,7 +270,7 @@ class Tests:
         genome_info = GenomeUpload(args).extract_genomes_info()
 
         alias = next(iter(genome_info))
-        assert genome_info[alias]["chromosome_level"] is False
+        assert genome_info[alias].chromosome_level is False
 
     def test_mags_empty_chromosome_level_is_not_reported_as_missing(self, tmp_path):
         genome_path = _write_fasta_gz(tmp_path / "bin.fa.gz", ["contig1"])
@@ -500,18 +493,14 @@ class Tests:
         genome_info = gu.extract_genomes_info()
         alias = next(iter(genome_info))
 
-        records = genome_info[alias]["chromosome_records"]
-        assert genome_info[alias]["chromosome_level"] is True
+        records = genome_info[alias].chromosome_records
+        assert genome_info[alias].chromosome_level is True
         assert records[0].chromosome_name == "MIT"
         assert records[0].chromosome_type == "chromosome"
         assert records[0].chromosome_topology == "linear"
 
-        genome_info[alias]["run_ref"] = "ERR6769700"
-        genome_info[alias]["study"] = "ERP000000"
-        genome_info[alias]["sequencingMethod"] = "ILLUMINA"
-
-        manifest_info = compute_manifests(genome_info)[alias]
-        gu.generate_genome_manifest(manifest_info, {alias: "ERS0000001"})
+        genome_info[alias].ena = make_ena_metadata(run_accessions=["ERR6769700"])
+        gu.generate_genome_manifest(genome_info[alias], "ERS0000001")
 
         chromosome_list_path = gu.manifest_dir / f"{alias}_chromosome_list.txt.gz"
         assert gzip.open(chromosome_list_path, "rt").read() == "contig1\tMIT\tlinear-chromosome\n"

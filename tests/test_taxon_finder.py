@@ -1,4 +1,3 @@
-import pytest
 from genomeuploader.taxon_finder import TaxonFinder
 
 def test_taxon_finder_bacteria():

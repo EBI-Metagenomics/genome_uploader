@@ -38,4 +38,4 @@ ASSEMBLY_DEFAULT_FIELDS = ",".join(["study_accession", "sample_accession", "samp
 
 SAMPLE_DEFAULT_FIELDS = ",".join(["sample_accession", "collection_date", "country", "location"])
 
-STUDY_DEFAULT_FIELDS = "study_accession,study_description"
+STUDY_DEFAULT_FIELDS = "study_accession,study_title,study_description"
