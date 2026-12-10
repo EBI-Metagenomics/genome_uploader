@@ -170,6 +170,7 @@ def test_normalise_country_uses_only_checklist_values(value, expected):
         ("Restricted Access", "restricted access"),
         ("", MISSING),
         ("not available", MISSING),
+        ("NaN", MISSING),
     ],
 )
 def test_location_metadata_coordinates(value, expected, missing_value):
@@ -180,7 +181,7 @@ def test_location_metadata_coordinates(value, expected, missing_value):
 
 
 # a given value that can't be read must not be dropped silently
-@pytest.mark.parametrize("value", ["north-ish", "66.07N", "nan"])
+@pytest.mark.parametrize("value", ["north-ish", "66.07N", "inf"])
 def test_location_metadata_unparsable_coordinate_raises(value):
     sample = {"sample_accession": "SAMEA1", "country": "Norway", "latitude": value, "longitude": "12.58"}
     with pytest.raises(ValueError, match=f"Coordinate '{value}' could not be parsed."):

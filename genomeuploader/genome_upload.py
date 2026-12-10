@@ -163,7 +163,7 @@ def normalise_coordinate(value: str, missing_value: str) -> str:
         coordinate = float(value)
     except ValueError:
         coordinate = None
-    # float() also reads 'nan' and 'inf', which ENA doesn't accept
+    # float() also reads 'inf', which ENA doesn't accept
     if coordinate is None or not math.isfinite(coordinate):
         raise ValueError(f"Coordinate '{value}' could not be parsed.")
     return "{:.{}f}".format(round(coordinate, GEOGRAPHY_DIGIT_COORDS), GEOGRAPHY_DIGIT_COORDS)
